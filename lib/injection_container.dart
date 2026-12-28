@@ -13,6 +13,7 @@ import 'features/auth/domain/usecases/register_usecase.dart';
 import 'features/auth/domain/usecases/logout_usecase.dart';
 import 'features/auth/domain/usecases/get_current_user_usecase.dart';
 import 'features/auth/presentation/bloc/auth_bloc.dart';
+import 'features/ai_chat/data/datasources/groq_remote_datasource.dart';
 import 'features/ai_chat/data/repositories/ai_chat_repository.dart';
 import 'features/ai_chat/presentation/bloc/ai_chat_bloc.dart';
 
@@ -145,6 +146,13 @@ Future<void> init() async {
 
   sl.registerFactory(() => CategoryBloc(repository: sl()));
 
-  sl.registerLazySingleton(() => AIChatRepository(firestore: sl(), remoteConfig: sl()));
+  sl.registerLazySingleton(() => GroqRemoteDatasource());
+  sl.registerLazySingleton(
+    () => AIChatRepository(
+      firestore: sl(),
+      remoteConfig: sl(),
+      groqDatasource: sl(),
+    ),
+  );
   sl.registerFactory(() => AIChatBloc(repository: sl(), authRepository: sl()));
 }

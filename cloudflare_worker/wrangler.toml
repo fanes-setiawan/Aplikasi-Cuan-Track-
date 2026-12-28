@@ -1,0 +1,14 @@
+name = "cuan-track-groq-proxy"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "mefolio-web"
+GROQ_DEFAULT_MODEL = "openai/gpt-oss-20b"
+RATE_LIMIT_PER_MINUTE = "10"
+MAX_MESSAGES = "20"
+MAX_TOTAL_CHARS = "16000"
+
+# IMPORTANT: Never put GROQ_API_KEY in this file!
+# Store it encrypted as a Cloudflare Worker Secret via:
+#   npx wrangler secret put GROQ_API_KEY

@@ -46,3 +46,10 @@ app.*.map.json
 
 .vscode/templates
 .env
+
+# Node / Serverless proxy local state
+node_modules/
+.vercel/
+.wrangler/
+.dev.vars
+

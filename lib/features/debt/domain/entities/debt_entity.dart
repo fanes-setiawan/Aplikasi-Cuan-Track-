@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../../core/services/encryption_service.dart';
 
 class DebtEntity {
   final String id;
@@ -37,21 +38,24 @@ class DebtEntity {
   });
 
   factory DebtEntity.fromMap(Map<String, dynamic> map, String id) {
+    final enc = EncryptionService.instance;
     final paidMonthsList = map['paidInstallmentMonths'] as List? ?? [];
-    final List<int> paidList = paidMonthsList.map((e) => (e as num).toInt()).toList();
+    final List<int> paidList = paidMonthsList
+        .map((e) => (e as num).toInt())
+        .toList();
     return DebtEntity(
       id: id,
-      personName: map['personName'] ?? '',
+      personName: enc.decryptString(map['personName']) ?? '',
       type: map['type'] ?? 'hutang',
-      amount: (map['amount'] ?? 0).toDouble(),
-      paidAmount: (map['paidAmount'] ?? 0).toDouble(),
+      amount: enc.decryptDouble(map['amount']),
+      paidAmount: enc.decryptDouble(map['paidAmount']),
       dueDate: (map['dueDate'] as Timestamp).toDate(),
       startDate: map['startDate'] != null
           ? (map['startDate'] as Timestamp).toDate()
           : null,
       isPaid: map['isPaid'] ?? false,
-      description: map['description'] ?? '',
-      title: map['title'] ?? '',
+      description: enc.decryptString(map['description']) ?? '',
+      title: enc.decryptString(map['title']) ?? '',
       isInstallment: map['isInstallment'] ?? false,
       totalMonths: map['installmentMonths'] != null
           ? (map['installmentMonths'] is String
@@ -59,24 +63,25 @@ class DebtEntity {
                 : (map['installmentMonths'] as num).toInt())
           : 0,
       paidInstallmentMonths: paidList,
-      monthlyPayment: (map['monthlyAmount'] ?? 0).toDouble(),
+      monthlyPayment: enc.decryptDouble(map['monthlyAmount']),
     );
   }
 
   Map<String, dynamic> toMap() {
+    final enc = EncryptionService.instance;
     return {
-      'personName': personName,
+      'personName': enc.encryptString(personName),
       'type': type,
-      'amount': amount,
-      'paidAmount': paidAmount,
+      'amount': enc.encryptNum(amount),
+      'paidAmount': enc.encryptNum(paidAmount),
       'dueDate': Timestamp.fromDate(dueDate),
       'startDate': startDate != null ? Timestamp.fromDate(startDate!) : null,
       'isPaid': isPaid,
-      'description': description,
-      'title': title,
+      'description': enc.encryptString(description),
+      'title': enc.encryptString(title),
       'isInstallment': isInstallment,
       'installmentMonths': totalMonths,
-      'monthlyAmount': monthlyPayment,
+      'monthlyAmount': enc.encryptNum(monthlyPayment),
       'paidInstallmentMonths': paidInstallmentMonths,
     };
   }
@@ -110,7 +115,8 @@ class DebtEntity {
       title: title ?? this.title,
       isInstallment: isInstallment ?? this.isInstallment,
       totalMonths: totalMonths ?? this.totalMonths,
-      paidInstallmentMonths: paidInstallmentMonths ?? this.paidInstallmentMonths,
+      paidInstallmentMonths:
+          paidInstallmentMonths ?? this.paidInstallmentMonths,
       monthlyPayment: monthlyPayment ?? this.monthlyPayment,
     );
   }

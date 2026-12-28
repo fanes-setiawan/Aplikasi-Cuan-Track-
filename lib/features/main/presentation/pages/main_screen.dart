@@ -1,6 +1,6 @@
 // ignore_for_file: library_private_types_in_public_api, deprecated_member_use
 
-import 'package:cuan_track/core/utils/app_sizes.dart';
+import 'dart:async';
 import 'package:cuan_track/features/budget/presentation/pages/budget_screen.dart';
 import 'package:cuan_track/features/history/presentation/pages/history_screen.dart';
 import 'package:cuan_track/features/home/presentation/pages/home_screen.dart';
@@ -10,27 +10,48 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import '../../../../core/constants/app_assets.dart';
 import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
+import '../../../../core/theme/app_styles.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/services/audio_service.dart';
 
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../../../../core/services/pin_security_service.dart';
 import '../../../../core/utils/local_auth_helper.dart';
+import '../../../auth/presentation/pages/change_pin_screen.dart';
 import '../../../auth/presentation/pages/pin_lock_screen.dart';
 import '../../../auth/presentation/pages/login_screen.dart';
+import '../../../auth/presentation/widgets/pin_recovery_sheet.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
 import '../../../../core/utils/app_helpers.dart';
-import '../../../ai_chat/presentation/pages/ai_chat_screen.dart';
-import '../../../ai_chat/presentation/bloc/ai_chat_bloc.dart';
-import '../../../../injection_container.dart';
-import '../../../../core/services/remote_config_service.dart';
-import 'package:cuan_track/features/onboarding/presentation/widgets/animations/animated_pulse_glow_widget.dart';
+import '../../../../core/services/share_receipt_service.dart';
+import '../../../transaction/presentation/widgets/receipt_analysis_sheet.dart';
 
 class MainScreen extends StatefulWidget {
   static final GlobalKey<_MainScreenState> mainScreenKey =
       GlobalKey<_MainScreenState>();
-  const MainScreen({super.key});
+  final PinSecurityService? pinSecurityServiceOverride;
+  final String? userIdOverride;
+  final Future<bool> Function({required String reason})?
+  biometricAuthenticateOverride;
+  final Future<bool> Function(BuildContext context)? forgotPinReauthOverride;
+  final List<Widget>? pagesOverride;
+  final bool? enableAiChatOverride;
+  final bool skipShareInit;
+
+  const MainScreen({
+    super.key,
+    this.pinSecurityServiceOverride,
+    this.userIdOverride,
+    this.biometricAuthenticateOverride,
+    this.forgotPinReauthOverride,
+    this.pagesOverride,
+    this.enableAiChatOverride,
+    this.skipShareInit = false,
+  });
 
   static void switchTab(int index) {
     mainScreenKey.currentState?._updateIndex(index);
@@ -44,57 +65,150 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   int _currentIndex = 0;
   bool _isAppLocked = false;
   bool _biometricEnabled = false;
+  bool _isVerifyingPin = false;
+  bool _isRecoveryInProgress = false;
+  bool _isBiometricInProgress = false;
+  int _pinResetToken = 0;
+  String? _pinErrorMessage;
+  Duration? _cooldownRemaining;
+  Timer? _cooldownTimer;
   DateTime? _backgroundTime;
+  StreamSubscription<String>? _shareSubscription;
+  String? _pendingSharedImagePath;
+
+  PinSecurityService get _pinSecurity =>
+      widget.pinSecurityServiceOverride ?? PinSecurityService.instance;
+
+  String? get _activeUid =>
+      widget.userIdOverride ?? FirebaseAuth.instance.currentUser?.uid;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _checkAppLock();
+    if (!widget.skipShareInit) {
+      _initShareReceiptListener();
+    }
+  }
+
+  void _initShareReceiptListener() {
+    _shareSubscription = ShareReceiptService.instance.onSharedImagePath.listen((
+      path,
+    ) {
+      _handleIncomingSharedReceipt(path);
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final initialPath = await ShareReceiptService.instance
+          .consumeInitialSharedImage();
+      if (initialPath != null && mounted) {
+        _handleIncomingSharedReceipt(initialPath);
+      }
+    });
+  }
+
+  void _handleIncomingSharedReceipt(String path) {
+    if (!mounted) return;
+    if (_isAppLocked) {
+      _pendingSharedImagePath = path;
+      return;
+    }
+    ReceiptAnalysisSheet.show(context, path);
+  }
+
+  void _flushPendingSharedReceipt() {
+    final path = _pendingSharedImagePath;
+    if (path != null && !_isAppLocked && mounted) {
+      _pendingSharedImagePath = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          ReceiptAnalysisSheet.show(context, path);
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
+    _cooldownTimer?.cancel();
+    _shareSubscription?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
+  void _startCooldownTimer(Duration initialDuration) {
+    _cooldownTimer?.cancel();
+    if (initialDuration <= Duration.zero) {
+      setState(() => _cooldownRemaining = null);
+      return;
+    }
+
+    setState(() => _cooldownRemaining = initialDuration);
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) async {
+      final uid = _activeUid;
+      if (!mounted || uid == null || uid.isEmpty) {
+        timer.cancel();
+        return;
+      }
+      final remaining = await _pinSecurity.getCooldownRemaining(uid);
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (remaining <= Duration.zero) {
+        timer.cancel();
+        final bioAllowed = await _pinSecurity.canUseBiometricUnlock(uid);
+        if (!mounted) return;
+        setState(() {
+          _cooldownRemaining = null;
+          _pinErrorMessage = null;
+          _biometricEnabled = bioAllowed;
+        });
+      } else {
+        setState(() => _cooldownRemaining = remaining);
+      }
+    });
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    debugPrint('DEBUG: AppLifecycleState changed to: $state');
     if (state == AppLifecycleState.paused) {
-      _backgroundTime = DateTime.now();
-      debugPrint('DEBUG: App paused at: $_backgroundTime');
+      // Do not stamp _backgroundTime while already locked, verifying biometric,
+      // or in PIN recovery (prevents system auth dialogs from causing immediate
+      // re-lock on resume).
+      if (!_isAppLocked && !_isRecoveryInProgress && !_isBiometricInProgress) {
+        _backgroundTime = DateTime.now();
+      }
     } else if (state == AppLifecycleState.resumed) {
-      debugPrint('DEBUG: App resumed. Calling _handleAppResume...');
       _handleAppResume();
     }
   }
 
   Future<void> _handleAppResume() async {
-    final prefs = await SharedPreferences.getInstance();
-    final bool pinEnabled = prefs.getBool('pinEnabled') ?? false;
-    _biometricEnabled = prefs.getBool('biometricEnabled') ?? false;
+    if (_isAppLocked || _isRecoveryInProgress || _isBiometricInProgress) {
+      _backgroundTime = null;
+      return;
+    }
 
-    if (!pinEnabled && !_biometricEnabled) return;
+    final pausedAt = _backgroundTime;
+    _backgroundTime = null;
+    if (pausedAt == null) return;
 
-    final String durationStr = prefs.getString('autoLockDuration') ?? 'Segera';
+    final uid = _activeUid;
+    if (uid == null || uid.isEmpty) return;
+
+    final shouldLock = await _pinSecurity.shouldLockApp(uid);
+    if (!shouldLock) return;
+
+    final durationStr = await _pinSecurity.getAutoLockDuration(uid);
     if (durationStr == 'Tidak Ada') return;
 
-    if (_backgroundTime != null) {
-      final elapsed = DateTime.now().difference(_backgroundTime!);
-      final lockDuration = _parseDuration(durationStr);
-      debugPrint('DEBUG: Elapsed time since background: ${elapsed.inSeconds}s');
-      debugPrint('DEBUG: Lock duration required: ${lockDuration.inSeconds}s');
+    final elapsed = DateTime.now().difference(pausedAt);
+    final lockDuration = _parseDuration(durationStr);
 
-      if (elapsed >= lockDuration) {
-        debugPrint('DEBUG: Locking app...');
-        setState(() => _isAppLocked = true);
-      } else {
-        debugPrint('DEBUG: Not enough time elapsed to lock.');
-      }
-    } else {
-      debugPrint('DEBUG: _backgroundTime is null, skipping lock check.');
+    if (elapsed >= lockDuration) {
+      await _lockAndSyncState(uid);
     }
   }
 
@@ -116,44 +230,191 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _checkAppLock() async {
-    final prefs = await SharedPreferences.getInstance();
-    final bool pinEnabled = prefs.getBool('pinEnabled') ?? false;
-    _biometricEnabled = prefs.getBool('biometricEnabled') ?? false;
+    final uid = _activeUid;
+    if (uid == null || uid.isEmpty) return;
 
-    if (pinEnabled || _biometricEnabled) {
-      setState(() => _isAppLocked = true);
+    final shouldLock = await _pinSecurity.shouldLockApp(uid);
+    if (shouldLock) {
+      await _lockAndSyncState(uid);
+    }
+  }
+
+  Future<void> _lockAndSyncState(String uid) async {
+    final cooldown = await _pinSecurity.getCooldownRemaining(uid);
+    final bioAllowed = await _pinSecurity.canUseBiometricUnlock(uid);
+    final pinEnabled = await _pinSecurity.isPinEnabled(uid);
+    final hasPin = await _pinSecurity.hasConfiguredPin(uid);
+
+    if (!mounted) return;
+    setState(() {
+      _isAppLocked = true;
+      _biometricEnabled = bioAllowed;
+      _pinResetToken++;
+      if (pinEnabled && !hasPin) {
+        _pinErrorMessage =
+            'Konfigurasi PIN tidak ditemukan. Gunakan "Lupa PIN?" untuk memulihkan akses.';
+      }
+    });
+    if (cooldown > Duration.zero) {
+      _startCooldownTimer(cooldown);
     }
   }
 
   Future<void> _authenticateBiometric() async {
-    final bool success = await LocalAuthHelper.authenticate(
-      reason: 'Harap verifikasi identitas Anda untuk masuk',
-    );
+    final uid = _activeUid;
+    if (uid == null || uid.isEmpty) return;
 
+    // Enforce policy: biometric cannot bypass active PIN cooldown or missing PIN state.
+    final allowed = await _pinSecurity.canUseBiometricUnlock(uid);
+    if (!allowed) {
+      final cooldown = await _pinSecurity.getCooldownRemaining(uid);
+      if (cooldown > Duration.zero) {
+        _startCooldownTimer(cooldown);
+      } else if (mounted) {
+        setState(() {
+          _pinErrorMessage =
+              'Biometrik tidak tersedia. Gunakan PIN atau "Lupa PIN?" untuk verifikasi.';
+        });
+      }
+      return;
+    }
+
+    const reason = 'Harap verifikasi identitas Anda untuk masuk';
+    _isBiometricInProgress = true;
+    final bool success;
+    try {
+      success = widget.biometricAuthenticateOverride != null
+          ? await widget.biometricAuthenticateOverride!(reason: reason)
+          : await LocalAuthHelper.authenticate(reason: reason);
+    } finally {
+      _isBiometricInProgress = false;
+    }
+
+    if (!mounted) return;
     if (success) {
-      setState(() => _isAppLocked = false);
+      _cooldownTimer?.cancel();
+      _backgroundTime = null;
+      setState(() {
+        _isAppLocked = false;
+        _pinErrorMessage = null;
+        _cooldownRemaining = null;
+      });
+      _flushPendingSharedReceipt();
+    } else {
+      setState(() {
+        _pinErrorMessage = 'Verifikasi biometrik gagal. Silakan coba lagi.';
+      });
     }
   }
 
   Future<void> _handlePinCompleted(String pin) async {
-    final prefs = await SharedPreferences.getInstance();
-    final String savedPin = prefs.getString('userPin') ?? '1234';
+    final uid = _activeUid;
+    if (uid == null || uid.isEmpty || _isVerifyingPin) return;
 
-    if (pin == savedPin) {
-      setState(() => _isAppLocked = false);
-    } else {
-      if (mounted) {
-        AppHelpers.showSnackBar(
-          context,
-          'PIN salah, silakan coba lagi',
-          isError: true,
-        );
-      }
+    setState(() => _isVerifyingPin = true);
+    final result = await _pinSecurity.verifyPin(uid, pin);
+    if (!mounted) return;
+
+    switch (result.status) {
+      case PinVerifyStatus.success:
+        _cooldownTimer?.cancel();
+        _backgroundTime = null;
+        setState(() {
+          _isVerifyingPin = false;
+          _isAppLocked = false;
+          _pinErrorMessage = null;
+          _cooldownRemaining = null;
+          _pinResetToken++;
+        });
+        _flushPendingSharedReceipt();
+        break;
+
+      case PinVerifyStatus.invalid:
+        setState(() {
+          _isVerifyingPin = false;
+          _pinResetToken++;
+          _pinErrorMessage =
+              'PIN salah. Sisa percobaan: ${result.remainingAttempts}.';
+        });
+        break;
+
+      case PinVerifyStatus.lockedOut:
+        setState(() {
+          _isVerifyingPin = false;
+          _pinResetToken++;
+          _pinErrorMessage = null;
+          _biometricEnabled = false;
+        });
+        _startCooldownTimer(result.cooldownRemaining);
+        break;
+
+      case PinVerifyStatus.missingPin:
+      case PinVerifyStatus.storageError:
+        setState(() {
+          _isVerifyingPin = false;
+          _pinResetToken++;
+          _biometricEnabled = false;
+          _pinErrorMessage =
+              'Konfigurasi PIN tidak ditemukan atau tidak konsisten. Gunakan "Lupa PIN?" untuk memulihkan akses.';
+        });
+        break;
     }
   }
 
-  final List<Widget> _pages = [
-    const HomeScreen(),
+  Future<void> _handleForgotPin() async {
+    final uid = _activeUid;
+    if (uid == null || uid.isEmpty) {
+      AppHelpers.showSnackBar(
+        context,
+        'Sesi akun tidak ditemukan. Silakan masuk ulang.',
+        isError: true,
+      );
+      return;
+    }
+
+    final navigator = Navigator.of(context);
+    _isRecoveryInProgress = true;
+    try {
+      final Future<bool> reauthFuture = widget.forgotPinReauthOverride != null
+          ? widget.forgotPinReauthOverride!(context)
+          : PinRecoverySheet.show(context);
+      final bool reauthenticated = await reauthFuture;
+
+      if (!mounted || !reauthenticated) {
+        return;
+      }
+
+      final bool? pinUpdated = await navigator.push<bool>(
+        AppMotion.route<bool>(
+          ChangePinScreen(
+            userIdOverride: widget.userIdOverride ?? uid,
+            pinSecurityServiceOverride: widget.pinSecurityServiceOverride,
+          ),
+        ),
+      );
+
+      if (!mounted) return;
+      if (pinUpdated == true) {
+        _cooldownTimer?.cancel();
+        _backgroundTime = null;
+        final bioAllowed = await _pinSecurity.canUseBiometricUnlock(uid);
+        if (!mounted) return;
+        setState(() {
+          _isAppLocked = false;
+          _pinErrorMessage = null;
+          _cooldownRemaining = null;
+          _biometricEnabled = bioAllowed;
+          _pinResetToken++;
+        });
+        _flushPendingSharedReceipt();
+      }
+    } finally {
+      _isRecoveryInProgress = false;
+    }
+  }
+
+  late final List<Widget> _pages = [
+    HomeScreen(enableAiChatOverride: widget.enableAiChatOverride),
     const HistoryScreen(),
     const AnalyticsScreen(),
     const BudgetScreen(),
@@ -173,12 +434,13 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return BlocListener<AuthBloc, AuthState>(
       listener: (context, state) {
         if (state is Unauthenticated) {
           Navigator.pushAndRemoveUntil(
             context,
-            MaterialPageRoute(builder: (context) => const LoginScreen()),
+            AppMotion.route(const LoginScreen()),
             (route) => false,
           );
         }
@@ -210,17 +472,24 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
           }
         },
         child: Scaffold(
-          backgroundColor: const Color(0xFF020617),
+          backgroundColor: AppColors.background,
           body: Stack(
             children: [
-              IndexedStack(index: _currentIndex, children: _pages),
+              AppAnimatedTabView(
+                currentIndex: _currentIndex,
+                children: widget.pagesOverride ?? _pages,
+              ),
               if (_isAppLocked)
                 Positioned.fill(
                   child: PinLockScreen(
                     showBiometric: _biometricEnabled,
+                    resetToken: _pinResetToken,
+                    errorMessage: _pinErrorMessage,
+                    cooldownRemaining: _cooldownRemaining,
+                    isBusy: _isVerifyingPin,
                     onPinCompleted: _handlePinCompleted,
                     onBiometricPressed: _authenticateBiometric,
-                    onForgotPin: () {},
+                    onForgotPin: _handleForgotPin,
                   ),
                 ),
             ],
@@ -229,118 +498,56 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               ? null
               : Container(
                   decoration: BoxDecoration(
-                    color: const Color(0xFF0F172A),
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(AppDimens.radiusXL),
-                      topRight: Radius.circular(AppDimens.radiusXL),
+                    color: AppColors.surfaceDeep,
+                    border: Border(
+                      top: BorderSide(color: AppColors.hairline, width: 1),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.3),
-                        blurRadius: 20,
-                        offset: const Offset(0, -10),
+                  ),
+                  child: BottomNavigationBar(
+                    currentIndex: _currentIndex,
+                    onTap: _updateIndex,
+                    type: BottomNavigationBarType.fixed,
+                    backgroundColor: AppColors.surfaceDeep,
+                    selectedItemColor: AppColors.primary,
+                    unselectedItemColor: AppColors.textMuted,
+                    selectedFontSize: 11,
+                    unselectedFontSize: 11,
+                    selectedLabelStyle: AppStyles.caption.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    unselectedLabelStyle: AppStyles.caption.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w400,
+                    ),
+                    elevation: 0,
+                    items: [
+                      BottomNavigationBarItem(
+                        icon: _buildIcon(AppAssets.iconHome, false),
+                        activeIcon: _buildIcon(AppAssets.iconHome, true),
+                        label: 'Beranda',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: _buildIcon(AppAssets.iconHistory, false),
+                        activeIcon: _buildIcon(AppAssets.iconHistory, true),
+                        label: 'Riwayat',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: _buildIcon(AppAssets.iconStats, false),
+                        activeIcon: _buildIcon(AppAssets.iconStats, true),
+                        label: 'Statistik',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: _buildIcon(AppAssets.iconBudget, false),
+                        activeIcon: _buildIcon(AppAssets.iconBudget, true),
+                        label: 'Anggaran',
+                      ),
+                      BottomNavigationBarItem(
+                        icon: _buildIcon(AppAssets.iconProfile, false),
+                        activeIcon: _buildIcon(AppAssets.iconProfile, true),
+                        label: 'Profil',
                       ),
                     ],
-                    border: Border(
-                      top: BorderSide(color: const Color(0xFF1E293B), width: 1),
-                    ),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(AppDimens.radiusXL),
-                      topRight: Radius.circular(AppDimens.radiusXL),
-                    ),
-                    child: BottomNavigationBar(
-                      currentIndex: _currentIndex,
-                      onTap: _updateIndex,
-                      type: BottomNavigationBarType.fixed,
-                      backgroundColor: const Color(0xFF0F172A),
-                      selectedItemColor: const Color(0xFF10B981),
-                      unselectedItemColor: const Color(0xFF64748B),
-                      selectedFontSize: 12,
-                      unselectedFontSize: 10,
-                      selectedLabelStyle: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                      ),
-                      elevation: 0,
-                      items: [
-                        BottomNavigationBarItem(
-                          icon: _buildIcon(AppAssets.iconHome, false),
-                          activeIcon: _buildIcon(AppAssets.iconHome, true),
-                          label: 'Beranda',
-                        ),
-                        BottomNavigationBarItem(
-                          icon: _buildIcon(AppAssets.iconHistory, false),
-                          activeIcon: _buildIcon(AppAssets.iconHistory, true),
-                          label: 'Riwayat',
-                        ),
-                        BottomNavigationBarItem(
-                          icon: Container(
-                            padding: EdgeInsets.all(AppSizes.padding12),
-                            decoration: BoxDecoration(
-                              color: const Color(
-                                0xFF10B981,
-                              ).withValues(alpha: 0.1),
-                              shape: BoxShape.circle,
-                            ),
-                            child: _buildIcon(AppAssets.iconStats, false),
-                          ),
-                          activeIcon: Container(
-                            padding: EdgeInsets.all(AppSizes.padding12),
-                            decoration: BoxDecoration(
-                              color: const Color(
-                                0xFF10B981,
-                              ).withValues(alpha: 0.2),
-                              shape: BoxShape.circle,
-                            ),
-                            child: _buildIcon(AppAssets.iconStats, true),
-                          ),
-                          label: 'Stats',
-                        ),
-                        BottomNavigationBarItem(
-                          icon: _buildIcon(AppAssets.iconBudget, false),
-                          activeIcon: _buildIcon(AppAssets.iconBudget, true),
-                          label: 'Anggaran',
-                        ),
-                        BottomNavigationBarItem(
-                          icon: _buildIcon(AppAssets.iconProfile, false),
-                          activeIcon: _buildIcon(AppAssets.iconProfile, true),
-                          label: 'Profil',
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-          floatingActionButton:
-              _isAppLocked || !sl<RemoteConfigService>().enableAIChat
-              ? null
-              : AnimatedPulseGlowWidget(
-                  child: FloatingActionButton(
-                    onPressed: () {
-                      AudioService().playClick();
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => BlocProvider(
-                            create: (context) => sl<AIChatBloc>(),
-                            child: const AIChatScreen(),
-                          ),
-                        ),
-                      );
-                    },
-                    backgroundColor: const Color(0xFF10B981),
-                    elevation: 4,
-                    shape: const CircleBorder(),
-                    child: Container(
-                      padding: EdgeInsets.all(AppSizes.padding12),
-                      child: SvgPicture.asset(
-                        AppAssets.iconBot,
-                        colorFilter: const ColorFilter.mode(
-                          Color(0xFF020617),
-                          BlendMode.srcIn,
-                        ),
-                      ),
-                    ),
                   ),
                 ),
         ),
@@ -349,14 +556,26 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildIcon(String assetPath, bool isActive) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+    final isLight = AppColors.isLight;
+    return AnimatedContainer(
+      duration: AppDimens.durationFast,
+      curve: AppDimens.motionCurve,
+      margin: const EdgeInsets.only(bottom: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      decoration: BoxDecoration(
+        color: isActive
+            ? (isLight ? AppColors.emeraldMuted : AppColors.emeraldTint)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+      ),
       child: SvgPicture.asset(
         assetPath,
-        width: AppSizes.padding24,
-        height: AppSizes.paddingV24,
+        width: 20,
+        height: 20,
         colorFilter: ColorFilter.mode(
-          isActive ? const Color(0xFF10B981) : const Color(0xFF64748B),
+          isActive
+              ? (isLight ? AppColors.primary : AppColors.emeraldBright)
+              : AppColors.textMuted,
           BlendMode.srcIn,
         ),
       ),

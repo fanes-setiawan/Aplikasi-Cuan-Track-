@@ -1,6 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
-import 'package:cuan_track/core/utils/app_sizes.dart';
+import 'dart:convert';
 import 'package:cuan_track/features/category/presentation/bloc/category_bloc.dart';
 import 'package:cuan_track/features/category/presentation/bloc/category_event.dart';
 import 'package:cuan_track/features/category/presentation/bloc/category_state.dart';
@@ -11,26 +11,39 @@ import 'package:cuan_track/features/payment_method/presentation/bloc/payment_met
 import 'package:cuan_track/features/transaction/presentation/bloc/add_transaction_bloc.dart';
 import 'package:cuan_track/features/transaction/presentation/bloc/add_transaction_event.dart';
 import 'package:cuan_track/features/transaction/presentation/bloc/add_transaction_state.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'dart:convert';
 import 'package:cuan_track/features/transaction/presentation/pages/add_transaction_screen.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'package:flutter_spinkit/flutter_spinkit.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/constants/app_assets.dart';
+import 'package:flutter_spinkit/flutter_spinkit.dart';
+
 import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/services/ad_service.dart';
+import '../../../../core/services/ai_tone_service.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_styles.dart';
+import '../../../../core/utils/app_helpers.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/assistant_avatar.dart';
+import '../../../../core/widgets/batik_pattern_background.dart';
+import '../../../../core/widgets/cuan_banner_ad_widget.dart';
+import '../../../../core/widgets/fintech_components.dart';
 import '../bloc/ai_chat_bloc.dart';
 import '../bloc/ai_chat_state.dart';
-import '../../../../core/utils/app_helpers.dart';
-import '../../../../core/widgets/cuan_banner_ad_widget.dart';
-import '../../../../core/services/ad_service.dart';
 
 class AIChatScreen extends StatefulWidget {
-  const AIChatScreen({super.key});
+  final bool autoLoad;
+  final bool showBannerAd;
+  final String? userIdOverride;
+
+  const AIChatScreen({
+    super.key,
+    this.autoLoad = true,
+    this.showBannerAd = true,
+    this.userIdOverride,
+  });
 
   @override
   State<AIChatScreen> createState() => _AIChatScreenState();
@@ -39,43 +52,68 @@ class AIChatScreen extends StatefulWidget {
 class _AIChatScreenState extends State<AIChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
+  final FocusNode _inputFocusNode = FocusNode();
+  double _lastKeyboardInset = 0;
+
+  static const List<String> _welcomePrompts = [
+    'Analisis pengeluaran bulan ini',
+    'Saran budget hemat',
+    'Ringkasan kategori terbesar',
+    'Tips menabung dari data saya',
+  ];
 
   @override
   void initState() {
     super.initState();
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      context.read<CategoryBloc>().add(LoadCategories(user.uid));
-      context.read<PaymentMethodBloc>().add(LoadPaymentMethods(user.uid));
+    _inputFocusNode.addListener(() {
+      if (_inputFocusNode.hasFocus) {
+        _scrollToBottom();
+      }
+    });
+    if (widget.autoLoad) {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        context.read<CategoryBloc>().add(LoadCategories(user.uid));
+        context.read<PaymentMethodBloc>().add(LoadPaymentMethods(user.uid));
+      }
     }
+  }
+
+  @override
+  void dispose() {
+    _messageController.dispose();
+    _scrollController.dispose();
+    _inputFocusNode.dispose();
+    super.dispose();
   }
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOut,
-        );
-      }
+      if (!mounted || !_scrollController.hasClients) return;
+      _scrollController.animateTo(
+        _scrollController.position.maxScrollExtent,
+        duration: AppDimens.durationEnter,
+        curve: AppDimens.motionCurve,
+      );
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF8FBF9),
-      appBar: _buildAppBar(context),
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: Opacity(
-              opacity: 0.5,
-              child: SvgPicture.asset(AppAssets.bgSemar, fit: BoxFit.cover),
-            ),
-          ),
-          MultiBlocListener(
+    Theme.of(context);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+    if (bottomInset > _lastKeyboardInset) {
+      _scrollToBottom();
+    }
+    _lastKeyboardInset = bottomInset;
+
+    return AppCanvasBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        resizeToAvoidBottomInset: true,
+        appBar: _buildAppBar(context),
+        body: BatikPatternBackground(
+          child: MultiBlocListener(
             listeners: [
               BlocListener<AIChatBloc, AIChatState>(
                 listener: (context, state) {
@@ -89,7 +127,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
                   if (state is AddTransactionSuccess) {
                     AppHelpers.showSnackBar(
                       context,
-                      'Transaksi berhasil disimpan! ✅',
+                      'Transaksi berhasil disimpan',
                     );
                   } else if (state is AddTransactionFailure) {
                     AppHelpers.showSnackBar(
@@ -101,147 +139,267 @@ class _AIChatScreenState extends State<AIChatScreen> {
                 },
               ),
             ],
-            child: Column(
-              children: [
-                Expanded(
-                  child: BlocBuilder<AIChatBloc, AIChatState>(
-                    builder: (context, state) {
-                      if (state.messages.isEmpty && state is! AIChatLoading) {
-                        return _buildEmptyState();
-                      }
+            child: BlocBuilder<AIChatBloc, AIChatState>(
+              builder: (context, state) {
+                final bool isEmpty =
+                    state.messages.isEmpty && state is! AIChatLoading;
 
-                      return ListView.builder(
-                        controller: _scrollController,
-                        padding: const EdgeInsets.all(AppDimens.md),
-                        itemCount:
-                            state.messages.length +
-                            (state is AIChatLoading ? 1 : 0),
-                        itemBuilder: (context, index) {
-                          if (index == state.messages.length) {
-                            return _buildTypingIndicator();
-                          }
-                          final message = state.messages[index];
-                          return _buildMessageBubble(message);
-                        },
-                      );
-                    },
-                  ),
-                ),
-                _buildQuickActions(),
-                CuanBannerAdWidget(
-                  adUnitId: AdService.chatBannerAdUnitId,
-                  showCloseButton: true,
-                ),
-                _buildInputSection(),
-              ],
+                return Column(
+                  children: [
+                    Expanded(
+                      child: isEmpty
+                          ? _buildWelcomeState()
+                          : ListView.builder(
+                              controller: _scrollController,
+                              keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.onDrag,
+                              padding: const EdgeInsets.fromLTRB(
+                                AppDimens.screenHorizontal,
+                                AppDimens.md,
+                                AppDimens.screenHorizontal,
+                                AppDimens.lg,
+                              ),
+                              itemCount:
+                                  state.messages.length +
+                                  (state is AIChatLoading ? 1 : 0),
+                              itemBuilder: (context, index) {
+                                if (index == state.messages.length) {
+                                  return _buildTypingIndicator();
+                                }
+                                return _buildMessageBubble(
+                                  state.messages[index],
+                                );
+                              },
+                            ),
+                    ),
+                    if (state is AIChatError) _buildErrorBanner(state.error),
+                    if (!isEmpty) _buildQuickActions(),
+                    if (widget.showBannerAd)
+                      CuanBannerAdWidget(
+                        adUnitId: AdService.chatBannerAdUnitId,
+                        showCloseButton: true,
+                      ),
+                    _buildInputSection(isLoading: state is AIChatLoading),
+                  ],
+                );
+              },
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 
   PreferredSizeWidget _buildAppBar(BuildContext context) {
     return AppBar(
-      backgroundColor: Colors.white,
-      elevation: 0.5,
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      titleSpacing: 0,
       leading: IconButton(
-        icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+        icon: Icon(
+          Icons.arrow_back_ios_new_rounded,
+          color: AppColors.textPrimary,
+          size: AppDimens.iconM,
+        ),
         onPressed: () => Navigator.pop(context),
       ),
       title: Row(
         children: [
-          Container(
-            padding: EdgeInsets.all(AppSizes.padding8),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: SvgPicture.asset(
-              'assets/icons/ic_boot.svg',
-              width: AppSizes.padding24,
-              height: AppSizes.paddingV24,
-              colorFilter: ColorFilter.mode(AppColors.primary, BlendMode.srcIn),
+          const AssistantAvatar(size: 38),
+          const SizedBox(width: AppDimens.s12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Asisten Keuangan',
+                  style: AppStyles.cardTitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 1),
+                ValueListenableBuilder<CuanAiTone>(
+                  valueListenable: AIToneService.instance.toneNotifier,
+                  builder: (context, tone, _) {
+                    return Row(
+                      children: [
+                        Container(
+                          width: 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: AppColors.positive,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: Text(
+                            'Aktif · ${tone.label}',
+                            style: AppStyles.caption.copyWith(fontSize: 11),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
             ),
           ),
-          SizedBox(width: AppSizes.padding12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Asisten AI',
-                style: AppStyles.bodyText.copyWith(
-                  fontWeight: FontWeight.bold,
-                  fontSize: AppSizes.font16,
-                ),
+        ],
+      ),
+      actions: [
+        BlocBuilder<AIChatBloc, AIChatState>(
+          builder: (context, state) {
+            if (state.messages.isEmpty) return const SizedBox.shrink();
+            return IconButton(
+              tooltip: 'Mulai percakapan baru',
+              icon: Icon(
+                Icons.refresh_rounded,
+                color: AppColors.textSecondary,
+                size: 20,
               ),
-              Row(
-                children: [
-                  Container(
-                    width: AppSizes.padding8,
-                    height: AppSizes.paddingV8,
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF27AE60),
-                      shape: BoxShape.circle,
-                    ),
+              onPressed: () {
+                context.read<AIChatBloc>().add(ResetChatEvent());
+              },
+            );
+          },
+        ),
+        const SizedBox(width: AppDimens.xs),
+      ],
+    );
+  }
+
+  Widget _buildWelcomeState() {
+    return SingleChildScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.screenHorizontal,
+        AppDimens.lg,
+        AppDimens.screenHorizontal,
+        AppDimens.lg,
+      ),
+      child: Column(
+        children: [
+          const SizedBox(height: AppDimens.sm),
+          const AssistantAvatar(size: 76, showGlow: true),
+          const SizedBox(height: AppDimens.lg),
+          FintechCard(
+            gradient: AppColors.aiAccentGradient,
+            borderColor: AppColors.emeraldBorder,
+            padding: const EdgeInsets.all(AppDimens.s20),
+            child: Column(
+              children: [
+                Text(
+                  'Halo! Saya Asisten Keuangan',
+                  style: AppStyles.heading3.copyWith(
+                    color: AppColors.textPrimary,
                   ),
-                  SizedBox(width: AppSizes.padding4),
-                  Text(
-                    'Online',
-                    style: AppStyles.caption.copyWith(
-                      color: AppColors.textSecondary,
-                      fontSize: AppSizes.font12,
-                    ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppDimens.sm),
+                Text(
+                  'Siap membantu menganalisis transaksi asli, memantau saldo, tabungan, anggaran, serta mencatat keuanganmu lewat pesan.',
+                  textAlign: TextAlign.center,
+                  style: AppStyles.bodyTextSecondary.copyWith(height: 1.45),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppDimens.lg),
+          for (int i = 0; i < _welcomePrompts.length; i += 2) ...[
+            if (i > 0) const SizedBox(height: 10),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _buildPromptTile(_welcomePrompts[i])),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: i + 1 < _welcomePrompts.length
+                        ? _buildPromptTile(_welcomePrompts[i + 1])
+                        : const SizedBox.shrink(),
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: EdgeInsets.all(AppSizes.padding20),
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: SvgPicture.asset(
-              'assets/icons/ic_boot.svg',
-              width: 60,
-              height: 60,
-              colorFilter: ColorFilter.mode(AppColors.primary, BlendMode.srcIn),
-            ),
+  Widget _buildPromptTile(String prompt) {
+    return FintechCard(
+      radius: AppDimens.radiusL,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.s12,
+        vertical: AppDimens.s12,
+      ),
+      onTap: () {
+        context.read<AIChatBloc>().add(SendMessageEvent(prompt));
+      },
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Text(
+          prompt,
+          style: AppStyles.caption.copyWith(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w500,
+            height: 1.35,
           ),
-          SizedBox(height: AppSizes.paddingV16),
-          Text('Halo! Aku CuanAI', style: AppStyles.heading2),
-          SizedBox(height: AppSizes.paddingV8),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 40),
-            child: Text(
-              'Asisten keuangan pribadimu. Tanya apa saja tentang pengeluaranmu!',
-              textAlign: TextAlign.center,
-              style: AppStyles.bodyText.copyWith(
-                color: AppColors.textSecondary,
+          softWrap: true,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorBanner(String error) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.screenHorizontal,
+        AppDimens.xs,
+        AppDimens.screenHorizontal,
+        AppDimens.sm,
+      ),
+      child: FintechCard(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppDimens.md,
+          vertical: AppDimens.s12,
+        ),
+        radius: AppDimens.radiusM,
+        borderColor: AppColors.negative.withValues(alpha: 0.45),
+        color: AppColors.negativeTint,
+        child: Row(
+          children: [
+            Icon(
+              Icons.error_outline_rounded,
+              color: AppColors.negative,
+              size: 18,
+            ),
+            const SizedBox(width: AppDimens.sm),
+            Expanded(
+              child: Text(
+                error,
+                style: AppStyles.caption.copyWith(color: AppColors.textPrimary),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildMessageBubble(dynamic message) {
+  Widget _buildMessageBubble(ChatMessage message) {
     final isUser = message.isUser;
+    final maxBubbleWidth = MediaQuery.sizeOf(context).width * 0.78;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: AppDimens.s12),
       child: Row(
         mainAxisAlignment: isUser
             ? MainAxisAlignment.end
@@ -249,72 +407,84 @@ class _AIChatScreenState extends State<AIChatScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!isUser) ...[
-            _buildAIAvatar(),
-            SizedBox(width: AppSizes.padding8),
+            const AssistantAvatar(size: 32),
+            const SizedBox(width: AppDimens.sm),
           ],
           Flexible(
-            child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: AppSizes.padding16,
-                vertical: AppSizes.paddingV12,
-              ),
-              decoration: BoxDecoration(
-                color: isUser ? AppColors.primary : Colors.white,
-                borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(20),
-                  topRight: const Radius.circular(20),
-                  bottomLeft: Radius.circular(isUser ? 20 : 0),
-                  bottomRight: Radius.circular(isUser ? 0 : 20),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxBubbleWidth),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.md,
+                  vertical: AppDimens.s12,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.05),
-                    blurRadius: 5,
-                    offset: const Offset(0, 2),
+                decoration: BoxDecoration(
+                  gradient: isUser ? AppColors.primaryButtonGradient : null,
+                  color: isUser ? null : AppColors.surfaceCard,
+                  borderRadius: BorderRadius.only(
+                    topLeft: Radius.circular(isUser ? AppDimens.radiusCard : 4),
+                    topRight: Radius.circular(
+                      isUser ? 4 : AppDimens.radiusCard,
+                    ),
+                    bottomLeft: const Radius.circular(AppDimens.radiusCard),
+                    bottomRight: const Radius.circular(AppDimens.radiusCard),
                   ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  MarkdownBody(
-                    data: _getMessageText(message.text),
-                    styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context))
-                        .copyWith(
-                          p: AppStyles.bodyText.copyWith(
-                            color: isUser
-                                ? Colors.white
-                                : AppColors.textPrimary,
+                  border: isUser ? null : Border.all(color: AppColors.hairline),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    MarkdownBody(
+                      data: _getMessageText(message.text),
+                      shrinkWrap: true,
+                      softLineBreak: true,
+                      styleSheet:
+                          MarkdownStyleSheet.fromTheme(
+                            Theme.of(context),
+                          ).copyWith(
+                            p: AppStyles.bodyText.copyWith(
+                              color: isUser
+                                  ? AppColors.onPrimary
+                                  : AppColors.textPrimary,
+                            ),
+                            listBullet: AppStyles.bodyText.copyWith(
+                              color: isUser
+                                  ? AppColors.onPrimary
+                                  : AppColors.textPrimary,
+                            ),
+                            strong: AppStyles.bodyMedium.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: isUser
+                                  ? AppColors.onPrimary
+                                  : AppColors.emeraldBright,
+                            ),
+                            em: AppStyles.bodyText.copyWith(
+                              color: isUser
+                                  ? AppColors.onPrimary
+                                  : AppColors.textSecondary,
+                            ),
+                            code: AppStyles.metaMono.copyWith(
+                              color: isUser
+                                  ? AppColors.onPrimary
+                                  : AppColors.emeraldBright,
+                              backgroundColor: isUser
+                                  ? Colors.black.withValues(alpha: 0.12)
+                                  : AppColors.surfaceElevated,
+                            ),
                           ),
-                          listBullet: AppStyles.bodyText.copyWith(
-                            color: isUser
-                                ? Colors.white
-                                : AppColors.textPrimary,
-                          ),
-                          strong: AppStyles.bodyText.copyWith(
-                            color: isUser
-                                ? Colors.white
-                                : AppColors.textPrimary,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          em: AppStyles.bodyText.copyWith(
-                            color: isUser
-                                ? Colors.white
-                                : AppColors.textPrimary,
-                            fontStyle: FontStyle.italic,
-                          ),
-                        ),
-                  ),
-                  if (!isUser && _hasAction(message.text)) ...[
-                    SizedBox(height: AppSizes.paddingV12),
-                    _buildActionButton(message.text),
+                    ),
+                    if (!isUser && _hasAction(message.text)) ...[
+                      const SizedBox(height: AppDimens.s12),
+                      _buildActionButton(message.text),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
           if (isUser) ...[
-            SizedBox(width: AppSizes.padding8),
+            const SizedBox(width: AppDimens.sm),
             _buildUserAvatar(),
           ],
         ],
@@ -324,170 +494,200 @@ class _AIChatScreenState extends State<AIChatScreen> {
 
   Widget _buildTypingIndicator() {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: AppDimens.s12),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.start,
         children: [
-          _buildAIAvatar(),
-          SizedBox(width: AppSizes.padding8),
-          Container(
-            padding: EdgeInsets.symmetric(
-              horizontal: AppSizes.padding16,
-              vertical: AppSizes.paddingV12,
-            ),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(20),
-                topRight: Radius.circular(20),
-                bottomRight: Radius.circular(20),
+          const AssistantAvatar(size: 32),
+          const SizedBox(width: AppDimens.sm),
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimens.md,
+                vertical: AppDimens.s12,
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 5,
-                  offset: const Offset(0, 2),
-                ),
-              ],
+              decoration: BoxDecoration(
+                color: AppColors.surfaceCard,
+                borderRadius: BorderRadius.circular(AppDimens.radiusCard),
+                border: Border.all(color: AppColors.hairline),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SpinKitThreeBounce(
+                    color: AppColors.emeraldBright,
+                    size: 14.0,
+                  ),
+                  const SizedBox(width: AppDimens.sm),
+                  Flexible(
+                    child: Text(
+                      'Sedang mengetik...',
+                      style: AppStyles.caption,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: SpinKitThreeBounce(color: AppColors.primary, size: 20.0),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildAIAvatar() {
-    return Container(
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.1),
-        shape: BoxShape.circle,
-      ),
-      child: SvgPicture.asset(
-        'assets/icons/ic_boot.svg',
-        width: 18,
-        height: 18,
-        colorFilter: ColorFilter.mode(AppColors.primary, BlendMode.srcIn),
-      ),
-    );
-  }
-
   Widget _buildUserAvatar() {
     return Container(
-      padding: const EdgeInsets.all(6),
+      width: 32,
+      height: 32,
       decoration: BoxDecoration(
-        color: Colors.orange.withValues(alpha: 0.1),
+        color: AppColors.surfaceElevated,
         shape: BoxShape.circle,
+        border: Border.all(color: AppColors.hairline),
       ),
-      child: const Icon(Icons.person_outline, size: 18, color: Colors.orange),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.person_outline_rounded,
+        size: 16,
+        color: AppColors.textSecondary,
+      ),
     );
   }
 
   Widget _buildQuickActions() {
-    final actions = [
-      'Berapa pengeluaran bulan ini?',
-      'Tips hemat belanja',
-      'Habis buat apa saja uangku?',
+    const actions = [
+      'Pengeluaran bulan ini',
+      'Ringkasan kategori terbesar',
+      'Sisa anggaran saat ini',
     ];
 
-    return Container(
-      height: 50,
-      padding: EdgeInsets.symmetric(vertical: AppSizes.paddingV8),
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: AppDimens.md),
-        scrollDirection: Axis.horizontal,
-        itemCount: actions.length,
-        separatorBuilder: (context, index) =>
-            SizedBox(width: AppSizes.padding8),
-        itemBuilder: (context, index) {
-          return InkWell(
-            onTap: () {
-              context.read<AIChatBloc>().add(SendMessageEvent(actions[index]));
-            },
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: AppSizes.padding16),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(25),
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.2),
-                ),
-              ),
-              child: Text(
-                actions[index],
-                style: AppStyles.caption.copyWith(
-                  color: AppColors.primary,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.screenHorizontal,
+        vertical: AppDimens.xs,
+      ),
+      child: Row(
+        children: [
+          for (int i = 0; i < actions.length; i++) ...[
+            if (i > 0) const SizedBox(width: AppDimens.sm),
+            FintechFilterChip(
+              label: actions[i],
+              selected: false,
+              onTap: () {
+                context.read<AIChatBloc>().add(SendMessageEvent(actions[i]));
+              },
             ),
-          );
-        },
+          ],
+        ],
       ),
     );
   }
 
-  Widget _buildInputSection() {
+  Widget _buildInputSection({required bool isLoading}) {
     return Container(
-      padding: const EdgeInsets.all(AppDimens.md),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(AppDimens.radiusL),
-          topRight: Radius.circular(AppDimens.radiusL),
-        ),
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.screenHorizontal,
+        AppDimens.sm,
+        AppDimens.screenHorizontal,
+        AppDimens.sm,
+      ),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceDeep,
+        border: Border(top: BorderSide(color: AppColors.hairline)),
       ),
       child: SafeArea(
+        top: false,
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Container(
-              decoration: BoxDecoration(
-                color: AppColors.textSecondary.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: IconButton(
-                icon: const Icon(Icons.add, color: AppColors.textSecondary),
-                onPressed: () {
+            Material(
+              color: AppColors.surfaceCard,
+              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+              child: InkWell(
+                onTap: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (context) => const AddTransactionScreen(),
-                    ),
+                    AppMotion.route(const AddTransactionScreen()),
                   );
                 },
+                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.hairline),
+                  ),
+                  child: Icon(
+                    Icons.add_rounded,
+                    color: AppColors.textSecondary,
+                    size: 20,
+                  ),
+                ),
               ),
             ),
-            SizedBox(width: AppSizes.padding12),
+            const SizedBox(width: AppDimens.sm),
             Expanded(
               child: Container(
-                padding: EdgeInsets.symmetric(horizontal: AppSizes.padding16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.md,
+                  vertical: 2,
+                ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF1F4F7),
-                  borderRadius: BorderRadius.circular(25),
+                  color: AppColors.surfaceCard,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusXL),
+                  border: Border.all(color: AppColors.hairline),
                 ),
                 child: TextField(
                   controller: _messageController,
-                  decoration: const InputDecoration(
-                    hintText: 'Tanyakan sesuatu...',
+                  focusNode: _inputFocusNode,
+                  enabled: !isLoading,
+                  minLines: 1,
+                  maxLines: 4,
+                  textInputAction: TextInputAction.send,
+                  style: AppStyles.bodyText,
+                  cursorColor: AppColors.primary,
+                  decoration: InputDecoration(
+                    hintText: 'Tulis pesan...',
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                    filled: false,
                     border: InputBorder.none,
-                    hintStyle: TextStyle(color: Color(0xFF94A3B8)),
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    hintStyle: AppStyles.bodyTextSecondary.copyWith(
+                      color: AppColors.textMuted,
+                    ),
                   ),
-                  onSubmitted: (value) => _sendMessage(),
+                  onSubmitted: (_) => _sendMessage(),
                 ),
               ),
             ),
-            SizedBox(width: AppSizes.padding12),
-            GestureDetector(
-              onTap: _sendMessage,
-              child: Container(
-                padding: EdgeInsets.all(AppSizes.padding12),
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  shape: BoxShape.circle,
+            const SizedBox(width: AppDimens.sm),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: isLoading ? null : _sendMessage,
+                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                child: Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    gradient: isLoading
+                        ? null
+                        : AppColors.primaryButtonGradient,
+                    color: isLoading ? AppColors.surfaceElevated : null,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.send_rounded,
+                    color: isLoading
+                        ? AppColors.textMuted
+                        : AppColors.onPrimary,
+                    size: 19,
+                  ),
                 ),
-                child: const Icon(Icons.send, color: Colors.white, size: 20),
               ),
             ),
           ],
@@ -497,8 +697,9 @@ class _AIChatScreenState extends State<AIChatScreen> {
   }
 
   void _sendMessage() {
-    if (_messageController.text.trim().isNotEmpty) {
-      context.read<AIChatBloc>().add(SendMessageEvent(_messageController.text));
+    final text = _messageController.text.trim();
+    if (text.isNotEmpty) {
+      context.read<AIChatBloc>().add(SendMessageEvent(text));
       _messageController.clear();
     }
   }
@@ -535,36 +736,49 @@ class _AIChatScreenState extends State<AIChatScreen> {
     final double amount = (action['amount'] ?? 0).toDouble();
     final String note = action['note'] ?? '';
     final bool isIncome = type == 'income';
+    final Color accent = isIncome ? AppColors.positive : AppColors.warning;
 
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      padding: EdgeInsets.all(AppSizes.padding12),
-      decoration: BoxDecoration(
-        color: Colors.grey.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(AppSizes.radius12),
-        border: Border.all(color: Colors.grey.withValues(alpha: 0.1)),
-      ),
+    return FintechCard(
+      color: AppColors.surfaceElevated,
+      radius: AppDimens.radiusM,
+      padding: const EdgeInsets.all(AppDimens.s12),
+      borderColor: accent.withValues(alpha: 0.35),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Konfirmasi Transaksi',
+                  style: AppStyles.caption.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: AppDimens.sm),
+              FintechStatusBadge(
+                label: isIncome ? 'Pemasukan' : 'Pengeluaran',
+                color: accent,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppDimens.sm),
           Text(
-            'Konfirmasi Transaksi:',
-            style: AppStyles.caption.copyWith(fontWeight: FontWeight.bold),
-          ),
-          SizedBox(height: AppSizes.paddingV8),
-          _buildInfoRow(
-            Icons.payments_outlined,
-            'Nominal',
             AppHelpers.formatCurrencyIdr(amount),
+            style: AppStyles.figureLarge.copyWith(color: accent),
           ),
-          _buildInfoRow(Icons.notes, 'Catatan', note.isEmpty ? '-' : note),
-          _buildInfoRow(
-            isIncome ? Icons.add_circle_outline : Icons.remove_circle_outline,
-            'Tipe',
-            isIncome ? 'Pemasukan' : 'Pengeluaran',
-            color: isIncome ? AppColors.primary : Colors.orange,
-          ),
-          SizedBox(height: AppSizes.paddingV12),
+          if (note.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(
+              note,
+              style: AppStyles.caption.copyWith(color: AppColors.textSecondary),
+            ),
+          ],
+          const SizedBox(height: AppDimens.s12),
           Row(
             children: [
               Expanded(
@@ -580,42 +794,41 @@ class _AIChatScreenState extends State<AIChatScreen> {
                               note,
                             ),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: isIncome
-                            ? AppColors.primary
-                            : Colors.orange,
-                        foregroundColor: Colors.white,
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.onPrimary,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(AppSizes.radius8),
+                          borderRadius: BorderRadius.circular(
+                            AppDimens.radiusPill,
+                          ),
                         ),
                       ),
                       child: isLoading
-                          ? const SizedBox(
-                              height: 18,
-                              width: 18,
+                          ? SizedBox(
+                              height: 16,
+                              width: 16,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.white,
+                                color: AppColors.onPrimary,
                               ),
                             )
                           : Text(
                               'Kirim ke Catatan',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: AppSizes.font12,
+                              style: AppStyles.buttonText.copyWith(
+                                fontSize: 12.5,
                               ),
                             ),
                     );
                   },
                 ),
               ),
-              SizedBox(width: AppSizes.padding8),
+              const SizedBox(width: AppDimens.sm),
               IconButton(
                 onPressed: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (context) => AddTransactionScreen(
+                    AppMotion.route(
+                      AddTransactionScreen(
                         isIncome: isIncome,
                         initialAmount: amount,
                         initialNote: note,
@@ -623,38 +836,13 @@ class _AIChatScreenState extends State<AIChatScreen> {
                     ),
                   );
                 },
-                icon: const Icon(Icons.edit_note, color: Colors.grey),
+                icon: Icon(
+                  Icons.edit_note_rounded,
+                  color: AppColors.textSecondary,
+                ),
                 tooltip: 'Edit detail',
               ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInfoRow(
-    IconData icon,
-    String label,
-    String value, {
-    Color? color,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        children: [
-          Icon(icon, size: 14, color: color ?? AppColors.textSecondary),
-          const SizedBox(width: 6),
-          Text("$label: ", style: AppStyles.caption.copyWith(fontSize: 11)),
-          Expanded(
-            child: Text(
-              value,
-              style: AppStyles.caption.copyWith(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: color ?? AppColors.textPrimary,
-              ),
-            ),
           ),
         ],
       ),
@@ -666,8 +854,9 @@ class _AIChatScreenState extends State<AIChatScreen> {
     double amount,
     String note,
   ) async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    final userId =
+        widget.userIdOverride ?? FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null) return;
 
     final catState = context.read<CategoryBloc>().state;
     String categoryId = '';
@@ -695,8 +884,8 @@ class _AIChatScreenState extends State<AIChatScreen> {
 
     final entity = TransactionEntity(
       id: '',
-      userId: user.uid,
-      title: isIncome ? 'Pemasukan AI' : 'Pengeluaran AI',
+      userId: userId,
+      title: isIncome ? 'Pemasukan Catatan' : 'Pengeluaran Catatan',
       amount: amount,
       type: isIncome ? 'income' : 'expense',
       categoryId: categoryId,

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_styles.dart';
 import '../../../../core/constants/app_dimens.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import '../../../../core/constants/app_assets.dart';
 
 class MapsTimelineBottomSheet extends StatelessWidget {
@@ -9,90 +10,97 @@ class MapsTimelineBottomSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFF0F172A),
-        borderRadius: BorderRadius.vertical(
+      decoration: BoxDecoration(
+        color: AppColors.surfaceCard,
+        borderRadius: const BorderRadius.vertical(
           top: Radius.circular(AppDimens.radiusXL),
         ),
+        border: Border(top: BorderSide(color: AppColors.hairline)),
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: AppDimens.md),
-          Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-          const SizedBox(height: AppDimens.lg),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppDimens.lg),
-            child: Row(
-              children: [
-                SvgPicture.asset(
-                  AppAssets.iconMaps,
-                  width: 24,
-                  height: 24,
-                  colorFilter: const ColorFilter.mode(
-                    Color(0xFF34D399),
-                    BlendMode.srcIn,
-                  ),
-                ),
-                const SizedBox(width: AppDimens.sm),
-                Text(
-                  'Linimasa Perjalanan Keuangan',
-                  style: AppStyles.heading3.copyWith(color: Colors.white),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppDimens.xl),
-          Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppDimens.lg,
-                vertical: AppDimens.md,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: AppDimens.s12),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: AppColors.hairlineStrong,
+                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            ),
+            const SizedBox(height: AppDimens.lg),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppDimens.lg),
+              child: Row(
                 children: [
-                  _buildTimelineItem(
-                    title: 'Pencapaian Bulan Ini',
-                    subtitle: '+ 2.5% peningkatan saldo',
-                    date: 'Saat Ini',
-                    icon: Icons.flag,
-                    color: const Color(0xFF34D399),
-                    isFirst: true,
-                    isLast: false,
+                  SvgPicture.asset(
+                    AppAssets.iconMaps,
+                    width: 24,
+                    height: 24,
+                    colorFilter: ColorFilter.mode(
+                      AppColors.primary,
+                      BlendMode.srcIn,
+                    ),
                   ),
-                  _buildTimelineItem(
-                    title: 'Target Tabungan Tercapai',
-                    subtitle: 'Dana Darurat terkumpul',
-                    date: 'Minggu Lalu',
-                    icon: Icons.savings,
-                    color: const Color(0xFF60A5FA),
-                    isFirst: false,
-                    isLast: false,
-                  ),
-                  _buildTimelineItem(
-                    title: 'Mulai Mencatat',
-                    subtitle: 'Langkah pertama mengelola cuan',
-                    date: 'Bulan Lalu',
-                    icon: Icons.play_arrow,
-                    color: const Color(0xFFFBBF24),
-                    isFirst: false,
-                    isLast: true,
+                  const SizedBox(width: AppDimens.sm),
+                  Expanded(
+                    child: Text(
+                      'Linimasa Perjalanan Keuangan',
+                      style: AppStyles.heading3,
+                    ),
                   ),
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: AppDimens.xxl),
-        ],
+            const SizedBox(height: AppDimens.md),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.lg,
+                  vertical: AppDimens.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildTimelineItem(
+                      title: 'Pencapaian Bulan Ini',
+                      subtitle: '+ 2.5% peningkatan saldo',
+                      date: 'Saat Ini',
+                      icon: Icons.flag_rounded,
+                      color: AppColors.positive,
+                      isFirst: true,
+                      isLast: false,
+                    ),
+                    _buildTimelineItem(
+                      title: 'Target Tabungan Tercapai',
+                      subtitle: 'Dana Darurat terkumpul',
+                      date: 'Minggu Lalu',
+                      icon: Icons.savings_rounded,
+                      color: AppColors.info,
+                      isFirst: false,
+                      isLast: false,
+                    ),
+                    _buildTimelineItem(
+                      title: 'Mulai Mencatat',
+                      subtitle: 'Langkah pertama mengelola cuan',
+                      date: 'Bulan Lalu',
+                      icon: Icons.play_arrow_rounded,
+                      color: AppColors.warning,
+                      isFirst: false,
+                      isLast: true,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: AppDimens.md),
+          ],
+        ),
       ),
     );
   }
@@ -110,38 +118,29 @@ class MapsTimelineBottomSheet extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Timeline line & dot
           SizedBox(
-            width: 40,
+            width: 36,
             child: Column(
               children: [
                 if (!isFirst)
                   Expanded(
-                    child: Container(
-                      width: 2,
-                      color: Colors.white.withOpacity(0.1),
-                    ),
+                    child: Container(width: 2, color: AppColors.hairlineStrong),
                   )
                 else
                   const SizedBox(height: 16),
-
                 Container(
                   width: 32,
                   height: 32,
                   decoration: BoxDecoration(
-                    color: color.withOpacity(0.2),
+                    color: color.withValues(alpha: 0.16),
                     shape: BoxShape.circle,
-                    border: Border.all(color: color, width: 2),
+                    border: Border.all(color: color, width: 1.5),
                   ),
                   child: Icon(icon, size: 16, color: color),
                 ),
-
                 if (!isLast)
                   Expanded(
-                    child: Container(
-                      width: 2,
-                      color: Colors.white.withOpacity(0.1),
-                    ),
+                    child: Container(width: 2, color: AppColors.hairlineStrong),
                   )
                 else
                   const SizedBox(height: 16),
@@ -149,46 +148,37 @@ class MapsTimelineBottomSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppDimens.md),
-          // Content
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.only(top: 16, bottom: 32),
+              padding: const EdgeInsets.only(top: 12, bottom: AppDimens.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     date,
                     style: AppStyles.caption.copyWith(
-                      color: const Color(0xFF94A3B8),
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 6),
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(AppDimens.md),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.05),
+                      color: AppColors.surfaceSection,
                       borderRadius: BorderRadius.circular(AppDimens.radiusM),
-                      border: Border.all(color: Colors.white.withOpacity(0.1)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           title,
-                          style: AppStyles.bodyText.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                          style: AppStyles.bodyMedium.copyWith(
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          subtitle,
-                          style: AppStyles.caption.copyWith(
-                            color: const Color(0xFFCBD5E1),
-                          ),
-                        ),
+                        Text(subtitle, style: AppStyles.caption),
                       ],
                     ),
                   ),

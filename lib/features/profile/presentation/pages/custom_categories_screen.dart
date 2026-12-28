@@ -1,13 +1,17 @@
-import 'package:cuan_track/core/utils/app_sizes.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_styles.dart';
-import '../../../../core/constants/app_dimens.dart';
+
 import 'package:cuan_track/features/category/presentation/bloc/category_bloc.dart';
 import 'package:cuan_track/features/category/presentation/bloc/category_event.dart';
 import 'package:cuan_track/features/category/presentation/bloc/category_state.dart';
+import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_styles.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/custom_button.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/fintech_components.dart';
 import 'add_category_sheet.dart';
 
 class CustomCategoriesScreen extends StatefulWidget {
@@ -27,111 +31,152 @@ class _CustomCategoriesScreenState extends State<CustomCategoriesScreen> {
     }
   }
 
+  void _openAddCategory(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => const AddCategorySheet(),
+    );
+  }
+
+  Color _parseColor(String hex) {
+    try {
+      return Color(int.parse(hex));
+    } catch (_) {
+      return AppColors.primary;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF020617),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF020617),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new,
-            color: Colors.white,
-            size: 20,
+    Theme.of(context);
+    return AppCanvasBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          leading: IconButton(
+            icon: Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: AppColors.textPrimary,
+              size: AppDimens.iconM,
+            ),
+            onPressed: () => Navigator.pop(context),
           ),
-          onPressed: () => Navigator.pop(context),
+          centerTitle: true,
+          title: Text('Kategori Kustom', style: AppStyles.heading3),
         ),
-        centerTitle: true,
-        title: Text('Kategori Kustom', style: AppStyles.heading2.copyWith(color: Colors.white)),
-      ),
-      body: BlocBuilder<CategoryBloc, CategoryState>(
-        builder: (context, state) {
-          if (state is CategoryLoading || state is CategoryInitial) {
-            return const Center(child: CircularProgressIndicator());
-          } else if (state is CategoryError) {
-            return Center(child: Text("Gagal memuat: ${state.message}"));
-          } else if (state is CategoryLoaded) {
-            final categories = state.categories;
+        body: BlocBuilder<CategoryBloc, CategoryState>(
+          builder: (context, state) {
+            if (state is CategoryLoading || state is CategoryInitial) {
+              return Center(
+                child: CircularProgressIndicator(color: AppColors.primary),
+              );
+            } else if (state is CategoryError) {
+              return Center(
+                child: EmptyState(
+                  title: 'Gagal memuat kategori',
+                  subtitle: state.message,
+                ),
+              );
+            } else if (state is CategoryLoaded) {
+              final categories = state.categories;
 
-            return SingleChildScrollView(
-              child: Column(
-                children: [
-                  const SizedBox(height: AppDimens.lg),
-                  if (categories.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(AppDimens.xl),
-                      child: Text(
-                        "Belum ada kategori yang ditambahkan",
-                        style: AppStyles.bodyTextSecondary,
+              return SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  AppDimens.screenHorizontal,
+                  AppDimens.sm,
+                  AppDimens.screenHorizontal,
+                  AppDimens.xl,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FintechSectionHeader(
+                      title: 'Daftar Kategori',
+                      trailing: FintechStatusBadge(
+                        label: '${categories.length} kategori',
+                        color: AppColors.primary,
                       ),
                     ),
-                  ...categories.map(
-                    (cat) => _buildCategoryCard(
-                      id: cat.id,
-                      icon: _getIconForName(cat.iconName),
-                      name: cat.name,
-                      description: cat.type == 'income'
-                          ? 'Pemasukan'
-                          : 'Pengeluaran',
-                      iconBgColor: Color(
-                        int.parse(cat.colorHex),
-                      ).withValues(alpha: 0.1),
-                      iconColor: Color(int.parse(cat.colorHex)),
-                      context: context,
-                    ),
-                  ),
-                  SizedBox(height: AppSizes.paddingV32),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimens.md,
-                    ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          showModalBottomSheet(
-                            context: context,
-                            isScrollControlled: true,
-                            backgroundColor: Colors.transparent,
-                            builder: (context) => const AddCategorySheet(),
-                          );
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              AppDimens.radiusM,
-                            ),
+                    const SizedBox(height: AppDimens.s12),
+                    if (categories.isEmpty)
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSection,
+                          borderRadius: BorderRadius.circular(
+                            AppDimens.radiusXL,
                           ),
-                          elevation: 4,
-                          shadowColor: AppColors.primary.withValues(alpha: 0.3),
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.add_circle, color: Colors.white),
-                            SizedBox(width: AppSizes.padding8),
-                            Text(
-                              'Tambah Kategori Baru',
-                              style: AppStyles.bodyText.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
+                        child: EmptyState(
+                          title: 'Belum ada kategori',
+                          subtitle:
+                              'Tambahkan kategori khusus untuk pemasukan atau pengeluaran Anda.',
+                          actionLabel: 'Tambah Kategori Baru',
+                          onAction: () => _openAddCategory(context),
+                        ),
+                      )
+                    else
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSection,
+                          borderRadius: BorderRadius.circular(
+                            AppDimens.radiusXL,
+                          ),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(
+                            AppDimens.radiusXL,
+                          ),
+                          child: Column(
+                            children: categories.asMap().entries.map((entry) {
+                              final idx = entry.key;
+                              final cat = entry.value;
+                              final isLast = idx == categories.length - 1;
+                              final catColor = _parseColor(cat.colorHex);
+                              return Column(
+                                children: [
+                                  _buildCategoryRow(
+                                    id: cat.id,
+                                    icon: _getIconForName(cat.iconName),
+                                    name: cat.name,
+                                    description: cat.type == 'income'
+                                        ? 'Pemasukan'
+                                        : 'Pengeluaran',
+                                    iconColor: catColor,
+                                    context: context,
+                                  ),
+                                  if (!isLast)
+                                    const FintechHairlineDivider(indent: 68),
+                                ],
+                              );
+                            }).toList(),
+                          ),
                         ),
                       ),
+                    const SizedBox(height: AppDimens.lg),
+                    CustomButton(
+                      text: 'Tambah Kategori Baru',
+                      usePill: true,
+                      height: AppDimens.buttonHeightL,
+                      gradient: AppColors.primaryButtonGradient,
+                      icon: Icon(
+                        Icons.add_rounded,
+                        color: AppColors.onPrimary,
+                        size: 20,
+                      ),
+                      onPressed: () => _openAddCategory(context),
                     ),
-                  ),
-                  SizedBox(height: AppSizes.paddingV32),
-                ],
-              ),
-            );
-          }
-          return const SizedBox.shrink();
-        },
+                  ],
+                ),
+              );
+            }
+            return const SizedBox.shrink();
+          },
+        ),
       ),
     );
   }
@@ -147,49 +192,40 @@ class _CustomCategoriesScreenState extends State<CustomCategoriesScreen> {
     return Icons.category_outlined;
   }
 
-  Widget _buildCategoryCard({
+  Widget _buildCategoryRow({
     required String id,
     required IconData icon,
     required String name,
     required String description,
-    required Color iconBgColor,
     required Color iconColor,
     required BuildContext context,
   }) {
-    return Container(
-      margin: EdgeInsets.symmetric(
+    return Padding(
+      padding: const EdgeInsets.symmetric(
         horizontal: AppDimens.md,
-        vertical: AppSizes.paddingV8,
-      ),
-      padding: const EdgeInsets.all(AppDimens.md),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(AppDimens.radiusL),
-        border: Border.all(color: const Color(0xFF1E293B)),
+        vertical: AppDimens.s12,
       ),
       child: Row(
         children: [
-          Container(
-            padding: EdgeInsets.all(AppSizes.padding12),
-            decoration: BoxDecoration(
-              color: iconBgColor,
-              borderRadius: BorderRadius.circular(AppDimens.radiusM),
-            ),
-            child: Icon(icon, color: iconColor, size: 24),
+          FintechIconBadge(
+            icon: icon,
+            color: iconColor,
+            size: 42,
+            iconSize: 20,
+            isCircle: true,
           ),
-          SizedBox(width: AppSizes.padding16),
+          const SizedBox(width: AppDimens.s12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   name,
-                  style: AppStyles.bodyText.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                  style: AppStyles.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                SizedBox(height: AppSizes.paddingV4),
+                const SizedBox(height: 2),
                 Text(
                   description,
                   style: AppStyles.caption.copyWith(
@@ -199,24 +235,21 @@ class _CustomCategoriesScreenState extends State<CustomCategoriesScreen> {
               ],
             ),
           ),
-          Row(
-            children: [
-              IconButton(
-                icon: const Icon(
-                  Icons.delete_outline,
-                  color: AppColors.textHint,
-                  size: 22,
-                ),
-                onPressed: () {
-                  final user = FirebaseAuth.instance.currentUser;
-                  if (user != null) {
-                    context.read<CategoryBloc>().add(
-                      DeleteCategory(userId: user.uid, categoryId: id),
-                    );
-                  }
-                },
-              ),
-            ],
+          IconButton(
+            tooltip: 'Hapus kategori',
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              color: AppColors.negative,
+              size: 20,
+            ),
+            onPressed: () {
+              final user = FirebaseAuth.instance.currentUser;
+              if (user != null) {
+                context.read<CategoryBloc>().add(
+                  DeleteCategory(userId: user.uid, categoryId: id),
+                );
+              }
+            },
           ),
         ],
       ),

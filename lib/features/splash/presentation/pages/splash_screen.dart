@@ -1,68 +1,135 @@
-import 'package:cuan_track/features/main/presentation/pages/main_screen.dart';
-import 'package:cuan_track/features/splash/presentation/bloc/splash_bloc.dart';
 import 'package:cuan_track/core/presentation/pages/maintenance_screen.dart';
 import 'package:cuan_track/core/services/remote_config_service.dart';
-import 'package:new_version_plus/new_version_plus.dart';
+import 'package:cuan_track/features/main/presentation/pages/main_screen.dart';
 import 'package:cuan_track/injection_container.dart';
-import 'package:cuan_track/features/splash/presentation/bloc/splash_event.dart';
-import 'package:cuan_track/features/splash/presentation/bloc/splash_state.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:new_version_plus/new_version_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../../core/constants/app_dimens.dart';
-import '../../../onboarding/presentation/pages/onboarding_screen.dart';
-import '../../../auth/presentation/pages/login_screen.dart';
+import '../../../../core/theme/app_motion.dart';
+import '../../../../core/theme/app_styles.dart';
+import '../../../../core/widgets/cuan_flow_logo.dart';
 import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
+import '../../../auth/presentation/pages/login_screen.dart';
+import '../../../onboarding/presentation/pages/onboarding_screen.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  final bool? maintenanceModeOverride;
+  final bool skipVersionCheck;
+  final Widget? authenticatedDestinationOverride;
+  final Duration? animationDurationOverride;
+
+  const SplashScreen({
+    super.key,
+    this.maintenanceModeOverride,
+    this.skipVersionCheck = false,
+    this.authenticatedDestinationOverride,
+    this.animationDurationOverride,
+  });
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> {
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  static const Duration _defaultConnectedMotionDuration = Duration(
+    milliseconds: 2200,
+  );
+
+  late final AnimationController _controller;
+  bool _animationCompleted = false;
   bool _navigationTriggered = false;
+  bool _started = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration:
+          widget.animationDurationOverride ?? _defaultConnectedMotionDuration,
+    );
+    _controller.addStatusListener(_handleAnimationStatus);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (reduceMotion) {
+      _controller.value = 1.0;
+      _animationCompleted = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _checkAndNavigate(context);
+      });
+    } else {
+      _controller.forward();
+    }
+  }
+
+  void _handleAnimationStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      _animationCompleted = true;
+      if (mounted) {
+        _checkAndNavigate(context);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.removeStatusListener(_handleAnimationStatus);
+    _controller.dispose();
+    super.dispose();
+  }
 
   Future<void> _handleNavigation(
     BuildContext context,
     AuthState authState,
   ) async {
-    final remoteConfig = sl<RemoteConfigService>();
+    final bool isMaintenance =
+        widget.maintenanceModeOverride ??
+        sl<RemoteConfigService>().maintenanceMode;
 
-    if (remoteConfig.maintenanceMode) {
+    if (isMaintenance) {
       if (context.mounted) {
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(
-            builder: (context) =>
-                const MaintenanceScreen(isUpdateRequired: false),
-          ),
+          AppMotion.route(const MaintenanceScreen(isUpdateRequired: false)),
         );
       }
       return;
     }
 
-    final newVersion = NewVersionPlus();
-    try {
-      final status = await newVersion.getVersionStatus();
-      if (status != null && status.canUpdate) {
-        if (context.mounted) {
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (context) => MaintenanceScreen(
-                isUpdateRequired: true,
-                storeUrl: status.appStoreLink,
+    if (!widget.skipVersionCheck) {
+      final newVersion = NewVersionPlus();
+      try {
+        final status = await newVersion.getVersionStatus();
+        if (status != null && status.canUpdate) {
+          if (context.mounted) {
+            Navigator.pushReplacement(
+              context,
+              AppMotion.route(
+                MaintenanceScreen(
+                  isUpdateRequired: true,
+                  storeUrl: status.appStoreLink,
+                ),
               ),
-            ),
-          );
+            );
+          }
+          return;
         }
-        return;
+      } catch (_) {
+        // Fallback: If new_version_plus fails, proceed normally.
       }
-    } catch (_) {
-      // Fallback: If new_version_plus fails, we can just proceed.
     }
 
     final prefs = await SharedPreferences.getInstance();
@@ -72,7 +139,8 @@ class _SplashScreenState extends State<SplashScreen> {
 
     Widget nextScreen;
     if (authState is Authenticated) {
-      nextScreen = const MainScreen();
+      nextScreen =
+          widget.authenticatedDestinationOverride ?? const MainScreen();
     } else if (authState is Unauthenticated || authState is AuthError) {
       nextScreen = hasSeenOnboarding
           ? const LoginScreen()
@@ -81,317 +149,109 @@ class _SplashScreenState extends State<SplashScreen> {
       return;
     }
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (context) => nextScreen),
-    );
+    Navigator.pushReplacement(context, AppMotion.route(nextScreen));
   }
 
   void _checkAndNavigate(BuildContext context) {
-    if (_navigationTriggered) return;
+    if (_navigationTriggered || !_animationCompleted) return;
 
-    final splashState = context.read<SplashBloc>().state;
     final authState = context.read<AuthBloc>().state;
-
-    if (splashState is SplashLoaded) {
-      if (authState is Authenticated ||
-          authState is Unauthenticated ||
-          authState is AuthError) {
-        _navigationTriggered = true;
-        _handleNavigation(context, authState);
-      }
+    if (authState is Authenticated ||
+        authState is Unauthenticated ||
+        authState is AuthError) {
+      _navigationTriggered = true;
+      _handleNavigation(context, authState);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (context) => SplashBloc()..add(SplashStarted()),
-      child: MultiBlocListener(
-        listeners: [
-          BlocListener<SplashBloc, SplashState>(
-            listener: (context, state) {
-              _checkAndNavigate(context);
-            },
-          ),
-          BlocListener<AuthBloc, AuthState>(
-            listener: (context, state) {
-              _checkAndNavigate(context);
-            },
-          ),
-        ],
+    // Always crisp white (#FFFFFF) with Emerald accents to seamlessly hand off
+    // from Android 12+ and iOS native splash screens with zero flicker.
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark.copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: CuanFlowColors.white,
+        systemNavigationBarIconBrightness: Brightness.dark,
+      ),
+      child: BlocListener<AuthBloc, AuthState>(
+        listener: (context, _) => _checkAndNavigate(context),
         child: Scaffold(
-          body: Container(
-            width: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Color(0xFFd1fae5),
-                  Color(0xFFecfdf5),
-                  Color(0xFFccfbf1),
-                ],
-              ),
-            ),
-            child: SafeArea(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const SizedBox(height: 40),
+          backgroundColor: CuanFlowColors.white,
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppDimens.xl),
+                child: AnimatedBuilder(
+                  animation: _controller,
+                  builder: (context, _) {
+                    final t = _controller.value;
+                    // Phase 5 (1800–2200ms => 0.818..1.0): Wordmark fade-in + slide
+                    final wordmarkRaw = ((t - 0.818) / (1.0 - 0.818)).clamp(
+                      0.0,
+                      1.0,
+                    );
+                    final wordmarkOpacity = Curves.easeOutCubic.transform(
+                      wordmarkRaw,
+                    );
+                    final wordmarkSlideY = (1.0 - wordmarkOpacity) * 10.0;
 
-                  Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Stack(
-                        clipBehavior: Clip.none,
-                        alignment: Alignment.center,
-                        children: [
-                          Container(
-                            width: 150,
-                            height: 150,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: const Color(
-                                0xFF6ee7b7,
-                              ).withValues(alpha: 0.4),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(
-                                    0xFF6ee7b7,
-                                  ).withValues(alpha: 0.4),
-                                  blurRadius: 40,
-                                  spreadRadius: 10,
-                                ),
-                              ],
-                            ),
-                          ),
-
-                          Container(
-                            width: 112,
-                            height: 112,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10b981),
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: const Color(0xFF34d399),
-                                width: 4,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(
-                                    0xFF10b981,
-                                  ).withValues(alpha: 0.4),
-                                  blurRadius: 20,
-                                  offset: const Offset(0, 10),
-                                ),
-                              ],
-                            ),
-                            alignment: Alignment.center,
-                            child: Container(
-                              width: 80,
-                              height: 80,
-                              decoration: BoxDecoration(
-                                color: const Color(
-                                  0xFF059669,
-                                ).withValues(alpha: 0.2),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                  width: 4,
-                                ),
-                              ),
-                              alignment: Alignment.bottomCenter,
-                              padding: const EdgeInsets.only(bottom: 10),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Container(
-                                    width: 10,
-                                    height: 24,
-                                    decoration: const BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.vertical(
-                                        top: Radius.circular(4),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    width: 10,
-                                    height: 40,
-                                    decoration: const BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.vertical(
-                                        top: Radius.circular(4),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    width: 10,
-                                    height: 32,
-                                    decoration: const BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.vertical(
-                                        top: Radius.circular(4),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-
-                          const Positioned(
-                            top: -10,
-                            right: -10,
-                            child: Text('✨', style: TextStyle(fontSize: 24)),
-                          ),
-                        ],
-                      ),
-
-                      SizedBox(height: AppDimens.xxl),
-
-                      RichText(
-                        text: const TextSpan(
-                          children: [
-                            TextSpan(
-                              text: 'Cuan',
-                              style: TextStyle(
-                                color: Color(0xFF0f172a),
-                                fontSize: 32,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.5,
-                              ),
-                            ),
-                            TextSpan(
-                              text: 'Track',
-                              style: TextStyle(
-                                color: Color(0xFF10b981),
-                                fontSize: 32,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'SMART WEALTH MANAGER',
-                        style: TextStyle(
-                          color: Color(0xFF047857),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 2.0,
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimens.xl + 8,
-                      vertical: AppDimens.xl + 8,
-                    ),
-                    child: Column(
+                    return Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(
-                              0xFFa7f3d0,
-                            ).withValues(alpha: 0.8),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: const Color(
-                                0xFF34d399,
-                              ).withValues(alpha: 0.6),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: const [
-                              Icon(
-                                Icons.shield_outlined,
-                                color: Color(0xFF059669),
-                                size: 12,
-                              ),
-                              SizedBox(width: 6),
-                              Text(
-                                'SECURE SYNC',
-                                style: TextStyle(
-                                  color: Color(0xFF022c22),
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                              SizedBox(width: 6),
-                              Icon(
-                                Icons.cloud_sync_outlined,
-                                color: Color(0xFF059669),
-                                size: 12,
-                              ),
-                            ],
-                          ),
+                        CuanFlowLogo(
+                          key: const Key('splash_cuan_flow_logo'),
+                          size: 108,
+                          progress: t,
                         ),
-                        const SizedBox(height: AppDimens.md),
-
-                        BlocBuilder<SplashBloc, SplashState>(
-                          builder: (context, state) {
-                            double progress = 0.0;
-                            if (state is SplashLoading) {
-                              progress = state.progress;
-                            } else if (state is SplashLoaded) {
-                              progress = 1.0;
-                            }
-                            return Container(
-                              height: 12,
-                              decoration: BoxDecoration(
-                                color: const Color(
-                                  0xFFa7f3d0,
-                                ).withValues(alpha: 0.6),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: const Color(
-                                    0xFF6ee7b7,
-                                  ).withValues(alpha: 0.8),
-                                ),
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(10),
-                                child: LinearProgressIndicator(
-                                  value: progress,
-                                  backgroundColor: Colors.transparent,
-                                  valueColor:
-                                      const AlwaysStoppedAnimation<Color>(
-                                        Color(0xFF10b981),
+                        const SizedBox(height: AppDimens.lg),
+                        Opacity(
+                          opacity: wordmarkOpacity,
+                          child: Transform.translate(
+                            offset: Offset(0, wordmarkSlideY),
+                            child: Column(
+                              children: [
+                                RichText(
+                                  key: const Key('splash_wordmark'),
+                                  text: TextSpan(
+                                    style: AppStyles.heading1.copyWith(
+                                      fontSize: 24,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 3.2,
+                                    ),
+                                    children: const [
+                                      TextSpan(
+                                        text: 'CUAN ',
+                                        style: TextStyle(
+                                          color: CuanFlowColors.darkInk,
+                                        ),
                                       ),
+                                      TextSpan(
+                                        text: 'TRACK',
+                                        style: TextStyle(
+                                          color: CuanFlowColors.emerald,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            );
-                          },
-                        ),
-                        const SizedBox(height: AppDimens.md),
-
-                        const Text(
-                          'STABILITY & HEALTH • SINCE 2026',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF065f46),
-                            letterSpacing: 1.0,
+                                const SizedBox(height: AppDimens.xs),
+                                Text(
+                                  'Connected Finance',
+                                  style: AppStyles.caption.copyWith(
+                                    color: const Color(0xFF64748B),
+                                    fontWeight: FontWeight.w500,
+                                    letterSpacing: 0.8,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                ],
+                    );
+                  },
+                ),
               ),
             ),
           ),

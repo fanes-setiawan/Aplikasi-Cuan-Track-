@@ -1,17 +1,29 @@
 // ignore_for_file: use_build_context_synchronously
 
-import 'package:cuan_track/core/utils/app_sizes.dart';
-import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_styles.dart';
-import '../../../../core/constants/app_dimens.dart';
-import 'biometric_activation_screen.dart';
 import 'package:cuan_track/features/auth/presentation/pages/change_pin_screen.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/services/data_migration_service.dart';
+import '../../../../core/services/pin_security_service.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
+import '../../../../core/theme/app_styles.dart';
 import '../../../../core/utils/app_helpers.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/fintech_components.dart';
+import 'biometric_activation_screen.dart';
 
 class SecuritySettingsScreen extends StatefulWidget {
-  const SecuritySettingsScreen({super.key});
+  final String? userIdOverride;
+  final PinSecurityService? pinSecurityServiceOverride;
+
+  const SecuritySettingsScreen({
+    super.key,
+    this.userIdOverride,
+    this.pinSecurityServiceOverride,
+  });
 
   @override
   State<SecuritySettingsScreen> createState() => _SecuritySettingsScreenState();
@@ -21,6 +33,13 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   bool _pinEnabled = false;
   bool _biometricEnabled = false;
   String _autoLockDuration = 'Segera';
+  bool _isMigrating = false;
+
+  PinSecurityService get _pinSecurity =>
+      widget.pinSecurityServiceOverride ?? PinSecurityService.instance;
+
+  String? get _resolvedUid =>
+      widget.userIdOverride ?? FirebaseAuth.instance.currentUser?.uid;
 
   @override
   void initState() {
@@ -29,158 +48,338 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
   }
 
   Future<void> _loadSettings() async {
-    final prefs = await SharedPreferences.getInstance();
+    final uid = _resolvedUid;
+    if (uid == null || uid.isEmpty) return;
+    final pinEnabled = await _pinSecurity.isPinEnabled(uid);
+    final biometricEnabled = await _pinSecurity.isBiometricEnabled(uid);
+    final autoLockDuration = await _pinSecurity.getAutoLockDuration(uid);
+    if (!mounted) return;
     setState(() {
-      _pinEnabled = prefs.getBool('pinEnabled') ?? false;
-      _biometricEnabled = prefs.getBool('biometricEnabled') ?? false;
-      _autoLockDuration = prefs.getString('autoLockDuration') ?? 'Segera';
+      _pinEnabled = pinEnabled;
+      _biometricEnabled = biometricEnabled;
+      _autoLockDuration = autoLockDuration;
     });
   }
 
-  Future<void> _saveSetting(String key, dynamic value) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (value is bool) {
-      await prefs.setBool(key, value);
-    } else if (value is String) {
-      await prefs.setString(key, value);
+  Future<void> _runDataEncryptionMigration() async {
+    final String? uid =
+        widget.userIdOverride ?? FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) {
+      AppHelpers.showSnackBar(context, 'Silakan login terlebih dahulu');
+      return;
+    }
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radiusL),
+          side: BorderSide(color: AppColors.hairlineStrong),
+        ),
+        title: Row(
+          children: [
+            FintechIconBadge(
+              icon: Icons.enhanced_encryption_outlined,
+              color: AppColors.info,
+              size: 38,
+              iconSize: 20,
+            ),
+            const SizedBox(width: AppDimens.s12),
+            Expanded(
+              child: Text('Enkripsi Semua Data', style: AppStyles.heading3),
+            ),
+          ],
+        ),
+        content: Text(
+          'Proses ini akan memindai seluruh data transaksi, utang, anggaran, dan tabungan Anda di cloud lalu mengenkripsinya dengan aman.',
+          style: AppStyles.bodyTextSecondary,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(
+              'Batal',
+              style: AppStyles.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.onPrimary,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppDimens.radiusM),
+              ),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(
+              'Mulai Enkripsi',
+              style: AppStyles.bodyMedium.copyWith(color: AppColors.onPrimary),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) return;
+
+    setState(() => _isMigrating = true);
+    try {
+      final migrator = DataMigrationService();
+      final res = await migrator.migrateUserData(uid);
+      final total = res.values.fold<int>(0, (prev, el) => prev + el);
+      if (mounted) {
+        AppHelpers.showSnackBar(
+          context,
+          'Berhasil! $total dokumen telah dienkripsi dengan aman.',
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        AppHelpers.showSnackBar(context, 'Gagal mengenkripsi data: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isMigrating = false);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF020617),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF020617),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new,
-            color: Colors.white,
-            size: 20,
+    Theme.of(context);
+    return AppCanvasBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          leading: IconButton(
+            icon: Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: AppColors.textPrimary,
+              size: 20,
+            ),
+            onPressed: () => Navigator.pop(context),
           ),
-          onPressed: () => Navigator.pop(context),
+          centerTitle: true,
+          title: Text('Keamanan', style: AppStyles.heading3),
         ),
-        centerTitle: true,
-        title: Text('Keamanan', style: AppStyles.heading2.copyWith(color: Colors.white)),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppDimens.lg),
-        child: Column(
-          children: [
-            _buildSecurityToggleItem(
-              icon: Icons.lock_outline,
-              title: 'Kunci PIN',
-              subtitle: 'Minta PIN saat aplikasi dibuka',
-              value: _pinEnabled,
-              onChanged: (val) async {
-                if (val) {
-                  final prefs = await SharedPreferences.getInstance();
-                  final hasPin = prefs.getString('userPin') != null;
-                  if (!hasPin) {
-                    if (mounted) {
-                      final result = await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const ChangePinScreen(),
-                        ),
-                      );
-                      if (result == true) {
-                        setState(() => _pinEnabled = true);
-                      }
-                    }
-                    return;
-                  }
-                }
-                setState(() => _pinEnabled = val);
-                _saveSetting('pinEnabled', val);
-              },
-              iconColor: AppColors.primary,
-              iconBgColor: AppColors.primary.withValues(alpha: 0.1),
-            ),
-            SizedBox(height: AppSizes.paddingV12),
-            _buildSecurityActionItem(
-              icon: Icons.pin_outlined,
-              title: 'Ubah PIN',
-              subtitle: 'Ganti kode akses keamanan Anda',
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const ChangePinScreen(),
-                  ),
-                );
-              },
-              iconColor: AppColors.primary,
-              iconBgColor: AppColors.primary.withValues(alpha: 0.1),
-            ),
-            SizedBox(height: AppSizes.paddingV12),
-            _buildSecurityToggleItem(
-              icon: Icons.fingerprint,
-              title: 'Sidik Jari / Face ID',
-              subtitle: 'Login lebih cepat dan aman',
-              value: _biometricEnabled,
-              onChanged: (val) async {
-                if (val) {
-                  final result = await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const BiometricActivationScreen(),
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.md,
+            AppDimens.md,
+            AppDimens.md,
+            AppDimens.xl,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const FintechSectionHeader(title: 'Akses & Penguncian'),
+              const SizedBox(height: AppDimens.s12),
+              FintechCard(
+                padding: EdgeInsets.zero,
+                child: Column(
+                  children: [
+                    _buildSecurityToggleItem(
+                      icon: Icons.lock_outline_rounded,
+                      title: 'Kunci PIN',
+                      subtitle: 'Minta PIN saat aplikasi dibuka',
+                      value: _pinEnabled,
+                      onChanged: (val) async {
+                        final uid = _resolvedUid;
+                        if (uid == null || uid.isEmpty) {
+                          AppHelpers.showSnackBar(
+                            context,
+                            'Silakan login terlebih dahulu',
+                            isError: true,
+                          );
+                          return;
+                        }
+                        if (val) {
+                          final hasPin = await _pinSecurity.hasConfiguredPin(
+                            uid,
+                          );
+                          if (!hasPin) {
+                            if (mounted) {
+                              final result = await Navigator.push(
+                                context,
+                                AppMotion.route(
+                                  ChangePinScreen(
+                                    userIdOverride: widget.userIdOverride,
+                                    pinSecurityServiceOverride:
+                                        widget.pinSecurityServiceOverride,
+                                  ),
+                                ),
+                              );
+                              if (result == true) {
+                                setState(() => _pinEnabled = true);
+                              }
+                            }
+                            return;
+                          }
+                        }
+                        setState(() => _pinEnabled = val);
+                        await _pinSecurity.setPinEnabled(uid, val);
+                      },
+                      iconColor: AppColors.primary,
                     ),
-                  );
-                  if (result == true) {
-                    setState(() => _biometricEnabled = true);
-                    AppHelpers.showSnackBar(
-                      context,
-                      'Autentikasi biometrik diaktifkan',
-                    );
-                  }
-                } else {
-                  setState(() => _biometricEnabled = false);
-                  _saveSetting('biometricEnabled', false);
-                }
-              },
-              iconColor: const Color(0xFF27AE60),
-              iconBgColor: const Color(0xFFF0FDF4),
-            ),
-            SizedBox(height: AppSizes.paddingV12),
-            _buildSecurityDropdownItem(
-              icon: Icons.timer_outlined,
-              title: 'Otomatis Kunci',
-              subtitle: 'Durasi sebelum terkunci otomatis',
-              iconColor: AppColors.primary,
-              iconBgColor: AppColors.primary.withValues(alpha: 0.1),
-            ),
-            SizedBox(height: AppSizes.paddingV32),
-            Container(
-              padding: EdgeInsets.all(AppSizes.padding16),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(AppSizes.radius16),
-                border: Border.all(color: AppColors.primary.withValues(alpha: 0.3)),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppColors.hairline,
+                      indent: 68,
+                    ),
+                    _buildSecurityActionItem(
+                      icon: Icons.pin_outlined,
+                      title: 'Ubah PIN',
+                      subtitle: 'Ganti kode akses keamanan Anda',
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          AppMotion.route(
+                            ChangePinScreen(
+                              userIdOverride: widget.userIdOverride,
+                              pinSecurityServiceOverride:
+                                  widget.pinSecurityServiceOverride,
+                            ),
+                          ),
+                        );
+                      },
+                      iconColor: AppColors.primary,
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppColors.hairline,
+                      indent: 68,
+                    ),
+                    _buildSecurityToggleItem(
+                      icon: Icons.fingerprint_rounded,
+                      title: 'Sidik Jari / Face ID',
+                      subtitle: 'Login lebih cepat dan aman',
+                      value: _biometricEnabled,
+                      onChanged: (val) async {
+                        final uid = _resolvedUid;
+                        if (uid == null || uid.isEmpty) {
+                          AppHelpers.showSnackBar(
+                            context,
+                            'Silakan login terlebih dahulu',
+                            isError: true,
+                          );
+                          return;
+                        }
+                        if (val) {
+                          final result = await Navigator.push(
+                            context,
+                            AppMotion.route(
+                              BiometricActivationScreen(
+                                userIdOverride: widget.userIdOverride,
+                                pinSecurityServiceOverride:
+                                    widget.pinSecurityServiceOverride,
+                              ),
+                            ),
+                          );
+                          if (result == true) {
+                            setState(() => _biometricEnabled = true);
+                            AppHelpers.showSnackBar(
+                              context,
+                              'Autentikasi biometrik diaktifkan',
+                            );
+                          }
+                        } else {
+                          setState(() => _biometricEnabled = false);
+                          await _pinSecurity.setBiometricEnabled(uid, false);
+                        }
+                      },
+                      iconColor: AppColors.positive,
+                    ),
+                    Divider(
+                      height: 1,
+                      thickness: 1,
+                      color: AppColors.hairline,
+                      indent: 68,
+                    ),
+                    _buildSecurityDropdownItem(
+                      icon: Icons.timer_outlined,
+                      title: 'Otomatis Kunci',
+                      subtitle: 'Durasi sebelum terkunci otomatis',
+                      iconColor: AppColors.warning,
+                    ),
+                  ],
+                ),
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.check_circle_outline,
-                    color: AppColors.primary,
-                    size: 20,
-                  ),
-                  SizedBox(width: AppSizes.padding12),
-                  Expanded(
-                    child: Text(
-                      'Kami menggunakan enkripsi tingkat bank untuk memastikan data keuangan Anda tetap aman dan pribadi.',
-                      style: AppStyles.bodyTextSecondary.copyWith(
-                        color: Colors.white,
-                        fontSize: 13,
+              const SizedBox(height: AppDimens.lg),
+              const FintechSectionHeader(title: 'Privasi & Enkripsi Cloud'),
+              const SizedBox(height: AppDimens.s12),
+              FintechCard(
+                padding: EdgeInsets.zero,
+                child: _buildSecurityActionItem(
+                  icon: Icons.enhanced_encryption_outlined,
+                  title: 'Enkripsi Data Cloud (Migrasi)',
+                  subtitle: _isMigrating
+                      ? 'Sedang mengenkripsi data lama...'
+                      : 'Enkripsi semua data lama di Firebase',
+                  onTap: _isMigrating ? () {} : _runDataEncryptionMigration,
+                  iconColor: AppColors.info,
+                  trailing: _isMigrating
+                      ? SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.primary,
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+              const SizedBox(height: AppDimens.lg),
+              FintechCard(
+                gradient: AppColors.aiAccentGradient,
+                borderColor: AppColors.emeraldBorder,
+                padding: const EdgeInsets.all(AppDimens.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FintechIconBadge(
+                      icon: Icons.verified_user_outlined,
+                      color: AppColors.primary,
+                      size: 36,
+                      iconSize: 18,
+                    ),
+                    const SizedBox(width: AppDimens.s12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Perlindungan Enkripsi AES-256',
+                            style: AppStyles.bodyMedium.copyWith(
+                              color: AppColors.primary,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Kami menggunakan enkripsi tingkat bank untuk memastikan data keuangan Anda tetap aman dan pribadi.',
+                            style: AppStyles.caption.copyWith(
+                              color: AppColors.textPrimary,
+                              height: 1.4,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -193,46 +392,42 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     required bool value,
     required ValueChanged<bool> onChanged,
     required Color iconColor,
-    required Color iconBgColor,
   }) {
-    return Container(
-      padding: EdgeInsets.all(AppSizes.padding16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(AppSizes.radius16),
-        border: Border.all(color: const Color(0xFF1E293B)),
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.md,
+        vertical: AppDimens.s12,
       ),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: iconBgColor,
-              borderRadius: BorderRadius.circular(AppSizes.radius12),
-            ),
-            child: Icon(icon, color: iconColor, size: 24),
+          FintechIconBadge(
+            icon: icon,
+            color: iconColor,
+            size: 42,
+            iconSize: 20,
           ),
-          SizedBox(width: AppSizes.padding16),
+          const SizedBox(width: AppDimens.s12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(title, style: AppStyles.bodyMedium),
+                const SizedBox(height: 2),
                 Text(
-                  title,
-                  style: AppStyles.bodyText.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
+                  subtitle,
+                  style: AppStyles.caption.copyWith(color: AppColors.textMuted),
                 ),
-                Text(subtitle, style: AppStyles.caption),
               ],
             ),
           ),
+          const SizedBox(width: AppDimens.sm),
           Switch(
             value: value,
             onChanged: onChanged,
             activeThumbColor: Colors.white,
             activeTrackColor: AppColors.primary,
+            inactiveThumbColor: AppColors.textMuted,
+            inactiveTrackColor: AppColors.surfaceElevated,
           ),
         ],
       ),
@@ -245,46 +440,52 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     required String subtitle,
     required VoidCallback onTap,
     required Color iconColor,
-    required Color iconBgColor,
+    Widget? trailing,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppSizes.radius16),
-      child: Container(
-        padding: EdgeInsets.all(AppSizes.padding16),
-        decoration: BoxDecoration(
-          color: const Color(0xFF0F172A),
-          borderRadius: BorderRadius.circular(AppSizes.radius16),
-          border: Border.all(color: const Color(0xFF1E293B)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: iconBgColor,
-                borderRadius: BorderRadius.circular(AppSizes.radius12),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        splashColor: AppColors.emeraldTint,
+        highlightColor: AppColors.hairline,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppDimens.md,
+            vertical: AppDimens.s12,
+          ),
+          child: Row(
+            children: [
+              FintechIconBadge(
+                icon: icon,
+                color: iconColor,
+                size: 42,
+                iconSize: 20,
               ),
-              child: Icon(icon, color: iconColor, size: 24),
-            ),
-            SizedBox(width: AppSizes.padding16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: AppStyles.bodyText.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+              const SizedBox(width: AppDimens.s12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: AppStyles.bodyMedium),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: AppStyles.caption.copyWith(
+                        color: AppColors.textMuted,
+                      ),
                     ),
-                  ),
-                  Text(subtitle, style: AppStyles.caption),
-                ],
+                  ],
+                ),
               ),
-            ),
-            const Icon(Icons.chevron_right, color: AppColors.textHint),
-          ],
+              const SizedBox(width: AppDimens.sm),
+              trailing ??
+                  Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.textMuted,
+                    size: AppDimens.iconM,
+                  ),
+            ],
+          ),
         ),
       ),
     );
@@ -295,84 +496,110 @@ class _SecuritySettingsScreenState extends State<SecuritySettingsScreen> {
     required String title,
     required String subtitle,
     required Color iconColor,
-    required Color iconBgColor,
   }) {
-    final List<String> durations = [
+    const List<String> durations = [
       'Segera',
       '15 Detik',
       '1 Menit',
       '5 Menit',
       'Tidak Ada',
     ];
-    return Container(
-      padding: EdgeInsets.all(AppSizes.padding16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(AppSizes.radius16),
-        border: Border.all(color: const Color(0xFF1E293B)),
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.md,
+        vertical: AppDimens.s12,
       ),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: iconBgColor,
-              borderRadius: BorderRadius.circular(AppSizes.radius12),
-            ),
-            child: Icon(icon, color: iconColor, size: 24),
+          FintechIconBadge(
+            icon: icon,
+            color: iconColor,
+            size: 42,
+            iconSize: 20,
           ),
-          SizedBox(width: AppSizes.padding16),
+          const SizedBox(width: AppDimens.s12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Text(title, style: AppStyles.bodyMedium),
+                const SizedBox(height: 2),
                 Text(
-                  title,
-                  style: AppStyles.bodyText.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
+                  subtitle,
+                  style: AppStyles.caption.copyWith(color: AppColors.textMuted),
                 ),
-                Text(subtitle, style: AppStyles.caption),
               ],
             ),
           ),
+          const SizedBox(width: AppDimens.sm),
           PopupMenuButton<String>(
-            onSelected: (String value) {
+            color: AppColors.surfaceElevated,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppDimens.radiusM),
+              side: BorderSide(color: AppColors.hairlineStrong),
+            ),
+            onSelected: (String value) async {
+              final uid = _resolvedUid;
               setState(() => _autoLockDuration = value);
-              _saveSetting('autoLockDuration', value);
+              if (uid != null && uid.isNotEmpty) {
+                await _pinSecurity.setAutoLockDuration(uid, value);
+              }
             },
             itemBuilder: (BuildContext context) {
               return durations.map((String duration) {
+                final isSelected = duration == _autoLockDuration;
                 return PopupMenuItem<String>(
                   value: duration,
-                  child: Text(duration, style: AppStyles.bodyTextSecondary),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        duration,
+                        style: AppStyles.bodyText.copyWith(
+                          color: isSelected
+                              ? AppColors.primary
+                              : AppColors.textPrimary,
+                          fontWeight: isSelected
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
+                      ),
+                      if (isSelected)
+                        Icon(
+                          Icons.check_rounded,
+                          color: AppColors.primary,
+                          size: 16,
+                        ),
+                    ],
+                  ),
                 );
               }).toList();
             },
             child: Container(
-              padding: EdgeInsets.symmetric(
-                horizontal: AppSizes.padding12,
-                vertical: AppSizes.paddingV8,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppDimens.s12,
+                vertical: 6,
               ),
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(AppSizes.radius8),
+                color: AppColors.emeraldTint,
+                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                border: Border.all(color: AppColors.emeraldBorder),
               ),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     _autoLockDuration,
-                    style: AppStyles.bodyTextSecondary.copyWith(
+                    style: AppStyles.caption.copyWith(
                       color: AppColors.primary,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(width: AppSizes.padding4),
+                  const SizedBox(width: 4),
                   Icon(
-                    Icons.keyboard_arrow_down,
+                    Icons.keyboard_arrow_down_rounded,
                     color: AppColors.primary,
-                    size: 20,
+                    size: 16,
                   ),
                 ],
               ),

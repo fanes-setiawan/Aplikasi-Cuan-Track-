@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../home/domain/entities/transaction_entity.dart';
 import '../../../home/domain/repositories/transaction_repository.dart';
 import 'analytics_event.dart';
 import 'analytics_state.dart';
@@ -9,50 +11,62 @@ class AnalyticsBloc extends Bloc<AnalyticsEvent, AnalyticsState> {
   final TransactionRepository repository;
   StreamSubscription? _transactionSubscription;
 
-  final List<Color> _chartColors = const [
-    Color(0xFF27AE60),
-    Color(0xFF2D9CDB),
-    Color(0xFFF2C94C),
-    Color(0xFFEB5757),
-    Color(0xFFBB6BD9),
-    Color(0xFFF2994A),
-    Color(0xFF56CCF2),
-    Color(0xFFFF8A65),
-  ];
+  // Read-only in-memory cache to avoid redundant Firestore reads when
+  // navigating between months; invalidated whenever watchTransactions fires.
+  String? _cachedUserId;
+  List<TransactionEntity>? _cachedTransactions;
 
   AnalyticsBloc({required this.repository}) : super(AnalyticsInitial()) {
     on<LoadAnalyticsEvent>(_onLoadAnalytics);
     on<AnalyticsTransactionsUpdated>(_onTransactionsUpdated);
   }
 
-  void _onLoadAnalytics(
+  Future<void> _onLoadAnalytics(
     LoadAnalyticsEvent event,
     Emitter<AnalyticsState> emit,
   ) async {
-    emit(AnalyticsLoading());
-    try {
-      _transactionSubscription?.cancel();
-      _transactionSubscription = repository
-          .watchTransactions(event.userId)
-          .listen((_) {
-            add(AnalyticsTransactionsUpdated(event));
-          });
+    final bool userChanged = _cachedUserId != event.userId;
+    if (_cachedTransactions == null || userChanged) {
+      emit(AnalyticsLoading());
+    }
 
-      await _fetchAndCalculate(event.userId, event.month, emit);
+    try {
+      if (userChanged || _transactionSubscription == null) {
+        _cachedUserId = event.userId;
+        _cachedTransactions = null;
+        await _transactionSubscription?.cancel();
+        _transactionSubscription = repository
+            .watchTransactions(event.userId)
+            .listen((_) {
+              _cachedTransactions = null;
+              add(AnalyticsTransactionsUpdated(event));
+            });
+      }
+
+      await _fetchAndCalculate(
+        event.userId,
+        event.month,
+        emit,
+        forceRefresh: false,
+      );
     } catch (e) {
       emit(AnalyticsError(e.toString()));
     }
   }
 
-  void _onTransactionsUpdated(
+  Future<void> _onTransactionsUpdated(
     AnalyticsTransactionsUpdated event,
     Emitter<AnalyticsState> emit,
   ) async {
     try {
+      final activeMonth = state is AnalyticsLoaded
+          ? (state as AnalyticsLoaded).currentMonth
+          : event.originalEvent.month;
       await _fetchAndCalculate(
         event.originalEvent.userId,
-        event.originalEvent.month,
+        activeMonth,
         emit,
+        forceRefresh: true,
       );
     } catch (e) {
       emit(AnalyticsError(e.toString()));
@@ -62,56 +76,139 @@ class AnalyticsBloc extends Bloc<AnalyticsEvent, AnalyticsState> {
   Future<void> _fetchAndCalculate(
     String userId,
     DateTime month,
-    Emitter<AnalyticsState> emit,
-  ) async {
-    final transactions = await repository.getTransactionsForMonth(
-      userId,
-      month,
+    Emitter<AnalyticsState> emit, {
+    required bool forceRefresh,
+  }) async {
+    if (forceRefresh ||
+        _cachedTransactions == null ||
+        _cachedUserId != userId) {
+      _cachedTransactions = await repository.getAllTransactions(userId);
+      _cachedUserId = userId;
+    }
+
+    final allTransactions = _cachedTransactions ?? const [];
+    final normalizedMonth = DateTime(month.year, month.month, 1);
+    final prevMonth = DateTime(month.year, month.month - 1, 1);
+
+    // Prepare 6 consecutive calendar months ending at `normalizedMonth`.
+    final List<DateTime> trendMonths = List.generate(
+      6,
+      (i) => DateTime(normalizedMonth.year, normalizedMonth.month - (5 - i), 1),
     );
+    final Map<String, double> trendExpenseMap = {};
+    final Map<String, double> trendIncomeMap = {};
+    for (final m in trendMonths) {
+      final key = '${m.year}-${m.month}';
+      trendExpenseMap[key] = 0;
+      trendIncomeMap[key] = 0;
+    }
 
     double totalExpense = 0;
-    Map<String, double> expenseByCategory = {};
+    double totalIncome = 0;
+    double previousMonthExpense = 0;
+    double previousMonthIncome = 0;
+    final Map<String, double> expenseByCategory = {};
+    final Map<String, double> incomeByCategory = {};
 
-    for (var t in transactions) {
-      if (t.type == 'expense') {
+    for (final t in allTransactions) {
+      final tYear = t.date.year;
+      final tMonth = t.date.month;
+      final monthKey = '$tYear-$tMonth';
+
+      if (trendExpenseMap.containsKey(monthKey)) {
+        if (t.type == 'expense') {
+          trendExpenseMap[monthKey] = trendExpenseMap[monthKey]! + t.amount;
+        } else if (t.type == 'income') {
+          trendIncomeMap[monthKey] = trendIncomeMap[monthKey]! + t.amount;
+        }
+      }
+
+      if (tYear == prevMonth.year && tMonth == prevMonth.month) {
+        if (t.type == 'expense') {
+          previousMonthExpense += t.amount;
+        } else if (t.type == 'income') {
+          previousMonthIncome += t.amount;
+        }
+      }
+
+      if (tYear == normalizedMonth.year && tMonth == normalizedMonth.month) {
         final category = t.categoryName?.isNotEmpty == true
             ? t.categoryName!
             : 'Lainnya';
-        totalExpense += t.amount;
-        expenseByCategory[category] =
-            (expenseByCategory[category] ?? 0) + t.amount;
+        if (t.type == 'expense') {
+          totalExpense += t.amount;
+          expenseByCategory[category] =
+              (expenseByCategory[category] ?? 0) + t.amount;
+        } else if (t.type == 'income') {
+          totalIncome += t.amount;
+          incomeByCategory[category] =
+              (incomeByCategory[category] ?? 0) + t.amount;
+        }
       }
     }
 
-    final List<CategoryExpenseData> expensesList = [];
-    int colorIndex = 0;
+    final expensesList = _buildCategoryList(
+      expenseByCategory,
+      totalExpense,
+      AppColors.categoryPalette,
+    );
+    final incomesList = _buildCategoryList(incomeByCategory, totalIncome, [
+      AppColors.primary,
+      AppColors.emeraldBright,
+      AppColors.info,
+      const Color(0xFF06B6D4),
+      AppColors.purple,
+      AppColors.warning,
+    ]);
 
-    final sortedCategories = expenseByCategory.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-
-    for (var entry in sortedCategories) {
-      if (entry.value > 0) {
-        expensesList.add(
-          CategoryExpenseData(
-            categoryName: entry.key,
-            amount: entry.value,
-            percentage: totalExpense > 0
-                ? (entry.value / totalExpense) * 100
-                : 0,
-            color: _chartColors[colorIndex % _chartColors.length],
+    final sixMonthTrends = trendMonths
+        .map(
+          (m) => MonthlyTrendPoint(
+            month: m,
+            expense: trendExpenseMap['${m.year}-${m.month}'] ?? 0,
+            income: trendIncomeMap['${m.year}-${m.month}'] ?? 0,
           ),
-        );
-        colorIndex++;
-      }
-    }
+        )
+        .toList();
 
     emit(
       AnalyticsLoaded(
         expenses: expensesList,
         totalExpense: totalExpense,
-        currentMonth: month,
+        incomes: incomesList,
+        totalIncome: totalIncome,
+        sixMonthTrends: sixMonthTrends,
+        previousMonthExpense: previousMonthExpense,
+        previousMonthIncome: previousMonthIncome,
+        currentMonth: normalizedMonth,
       ),
     );
+  }
+
+  List<CategoryExpenseData> _buildCategoryList(
+    Map<String, double> map,
+    double total,
+    List<Color> palette,
+  ) {
+    final sorted = map.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+
+    final List<CategoryExpenseData> result = [];
+    int colorIndex = 0;
+    for (final entry in sorted) {
+      if (entry.value > 0) {
+        result.add(
+          CategoryExpenseData(
+            categoryName: entry.key,
+            amount: entry.value,
+            percentage: total > 0 ? (entry.value / total) * 100 : 0,
+            color: palette[colorIndex % palette.length],
+          ),
+        );
+        colorIndex++;
+      }
+    }
+    return result;
   }
 
   @override

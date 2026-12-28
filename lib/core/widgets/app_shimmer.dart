@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
+import '../theme/app_colors.dart';
 
 class AppShimmer extends StatelessWidget {
   final Widget child;
@@ -12,9 +13,9 @@ class AppShimmer extends StatelessWidget {
     if (!enabled) return child;
 
     return Shimmer.fromColors(
-      baseColor: const Color(0xFF0F172A),
-      highlightColor: const Color(0xFF1E293B),
-      period: const Duration(milliseconds: 1500),
+      baseColor: AppColors.surface,
+      highlightColor: AppColors.surfaceRaised,
+      period: const Duration(milliseconds: 1400),
       child: child,
     );
   }
@@ -28,7 +29,7 @@ class AppShimmer extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(borderRadius),
       ),
     );
@@ -38,8 +39,8 @@ class AppShimmer extends StatelessWidget {
     return Container(
       width: radius * 2,
       height: radius * 2,
-      decoration: const BoxDecoration(
-        color: Color(0xFF0F172A),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
         shape: BoxShape.circle,
       ),
     );

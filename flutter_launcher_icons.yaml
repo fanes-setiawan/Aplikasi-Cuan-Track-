@@ -1,5 +1,10 @@
 flutter_launcher_icons:
-  android: true
+  android: "ic_launcher"
   ios: true
-  image_path: "assets/logo/logo_app.png"
+  image_path: "assets/brand/cuan_flow_ios_icon.png"
+  image_path_ios: "assets/brand/cuan_flow_ios_icon.png"
+  remove_alpha_ios: true
   min_sdk_android: 21
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/brand/cuan_flow_launcher_foreground.png"
+  adaptive_icon_monochrome: "assets/brand/cuan_flow_launcher_monochrome.png"

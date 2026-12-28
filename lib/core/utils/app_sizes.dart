@@ -20,7 +20,7 @@ class AppSizes {
   static double get padding20 => 20.w;
   static double get padding24 => 24.w;
   static double get padding32 => 32.w;
-  
+
   static double get paddingV4 => 4.h;
   static double get paddingV8 => 8.h;
   static double get paddingV12 => 12.h;

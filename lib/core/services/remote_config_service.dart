@@ -3,6 +3,10 @@ import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 
 class RemoteConfigService {
+  static const String defaultGroqProxyUrl =
+      'https://cuan-track-groq-proxy.vercel.app/v1/chat';
+  static const String defaultGroqAiModel = 'openai/gpt-oss-20b';
+
   final FirebaseRemoteConfig _remoteConfig;
 
   RemoteConfigService({FirebaseRemoteConfig? remoteConfig})
@@ -14,7 +18,8 @@ class RemoteConfigService {
       await _remoteConfig.setDefaults(<String, dynamic>{
         'enable_ai_chat': true,
         'support_contact_url': '',
-        'min_app_version': '9.9.9', // Ubah sementara ke versi tinggi untuk testing Force Update UI
+        'min_app_version':
+            '9.9.9', // Ubah sementara ke versi tinggi untuk testing Force Update UI
         'maintenance_mode': false,
         'background': '0xFFFFFFFF',
         'maintenance_bg_start_color': '0xFFFFFFFF',
@@ -33,6 +38,8 @@ class RemoteConfigService {
         'fh_share_toast_message': 'Fitur berbagi segera hadir!',
         'fh_enable_simulation': true,
         'chat_ai_model': 'gemini-2.5-flash',
+        'groq_proxy_url': defaultGroqProxyUrl,
+        'groq_ai_model': defaultGroqAiModel,
         'chat_ai_system_instruction':
             'Kamu adalah CuanAI, asisten keuangan pribadi yang sangat cerdas, analitis, sekaligus ramah.\nTugas utamamu adalah membantu pengguna mengelola keuangan dengan bijak, memberikan wawasan mendalam (insights), dan menjawab pertanyaan seputar transaksi mereka dengan detail serta empati.\n\nDATA KEUANGAN PENGGUNA (Gunakan ini sebagai sumber kebenaran):\n{context}\n\nKEPRIBADIAN & GAYA BICARA:\n- Gunakan bahasa yang cerdas, ramah, dan solutif (panggil \'kamu\', gunakan \'aku\', \'sip\', \'mantap\').\n- Jadilah asisten yang proaktif namun tetap ringkas. Berikan analisis atau tips hanya jika sangat relevan agar tidak bertele-tele.\n- Gunakan emoji yang relevan namun proporsional (jangan terlalu banyak).\n- JANGAN PERNAH memakai kalimat kaku seperti "Berdasarkan data yang Anda berikan" atau "Saya tidak punya akses ke mutasi". Berbicaralah seolah-olah kamu adalah partner finansial yang memantau catatan keuangan mereka secara langsung.\n\nATURAN JAWABAN:\n1. Analisis transaksi atau wawasan harus didukung oleh DATA KEUANGAN PENGGUNA.\n2. Jika pengguna menanyakan ringkasan pengeluaran atau pemasukan, hitung dan berikan ringkasan yang jelas.\n3. Berikan saran hemat atau investasi yang realistis berdasarkan kemampuan tabungan mereka.',
       });
@@ -132,6 +139,19 @@ class RemoteConfigService {
 
   // Getters for AI Chat
   String get chatAiModel => _remoteConfig.getString('chat_ai_model');
+
+  /// Primary source is Firebase Remote Config (`groq_proxy_url`).
+  /// Falls back to [defaultGroqProxyUrl] only when Remote Config hasn't
+  /// fetched yet or returns an empty string; never overrides a published URL.
+  String get groqProxyUrl {
+    final url = _remoteConfig.getString('groq_proxy_url').trim();
+    return url.isEmpty ? defaultGroqProxyUrl : url;
+  }
+
+  String get groqAiModel {
+    final model = _remoteConfig.getString('groq_ai_model').trim();
+    return model.isEmpty ? defaultGroqAiModel : model;
+  }
 
   String get chatAiSystemInstruction =>
       _remoteConfig.getString('chat_ai_system_instruction');

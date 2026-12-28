@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../../../core/services/encryption_service.dart';
 
 class PaymentMethodEntity extends Equatable {
   final String id;
@@ -20,24 +21,26 @@ class PaymentMethodEntity extends Equatable {
   });
 
   factory PaymentMethodEntity.fromMap(Map<String, dynamic> map, String docId) {
+    final enc = EncryptionService.instance;
     return PaymentMethodEntity(
       id: docId,
       userId: map['userId'] ?? '',
-      name: map['name'] ?? '',
+      name: enc.decryptString(map['name']) ?? '',
       type: map['type'] ?? 'Tunai',
-      accountNumber: map['accountNumber'] ?? '',
-      balance: (map['balance'] ?? 0.0).toDouble(),
+      accountNumber: enc.decryptString(map['accountNumber']) ?? '',
+      balance: enc.decryptDouble(map['balance']),
       iconPath: map['iconPath'] ?? '',
     );
   }
 
   Map<String, dynamic> toMap() {
+    final enc = EncryptionService.instance;
     return {
       'userId': userId,
-      'name': name,
+      'name': enc.encryptString(name),
       'type': type,
-      'accountNumber': accountNumber,
-      'balance': balance,
+      'accountNumber': enc.encryptString(accountNumber),
+      'balance': enc.encryptNum(balance),
       'iconPath': iconPath,
     };
   }

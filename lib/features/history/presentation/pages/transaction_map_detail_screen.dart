@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_styles.dart';
 import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/custom_button.dart';
+import '../../../../core/widgets/fintech_components.dart';
 
 class TransactionMapDetailScreen extends StatelessWidget {
   const TransactionMapDetailScreen({super.key});
@@ -13,222 +17,213 @@ class TransactionMapDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.close, color: Colors.black),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          'Detail Transaksi',
-          style: AppStyles.heading3.copyWith(color: Colors.black),
-        ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.share, color: Colors.black),
-            onPressed: () {},
+    Theme.of(context);
+    return AppCanvasBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          leading: IconButton(
+            icon: Icon(Icons.close_rounded, color: AppColors.textPrimary),
+            onPressed: () => Navigator.pop(context),
           ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Map Header
-          SizedBox(
-            height: 250,
-            child: GoogleMap(
-              initialCameraPosition: _initialPosition,
-              zoomControlsEnabled: false,
-              myLocationButtonEnabled: false,
-              markers: {
-                const Marker(
-                  markerId: MarkerId('detail_1'),
-                  position: LatLng(-6.2088, 106.8456),
-                ),
-              },
+          title: Text('Detail Transaksi', style: AppStyles.heading3),
+          centerTitle: true,
+          actions: [
+            IconButton(
+              icon: Icon(Icons.share_outlined, color: AppColors.textPrimary),
+              onPressed: () {},
             ),
-          ),
-
-          // Bottom Detail Sheet
-          Expanded(
-            child: Container(
-              transform: Matrix4.translationValues(0.0, -20.0, 0.0),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(
-                  top: Radius.circular(AppDimens.radiusXL),
-                ),
+          ],
+        ),
+        body: Column(
+          children: [
+            SizedBox(
+              height: 230,
+              child: GoogleMap(
+                initialCameraPosition: _initialPosition,
+                zoomControlsEnabled: false,
+                myLocationButtonEnabled: false,
+                markers: {
+                  const Marker(
+                    markerId: MarkerId('detail_1'),
+                    position: LatLng(-6.2088, 106.8456),
+                  ),
+                },
               ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppDimens.xl),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(AppDimens.md),
-                          decoration: const BoxDecoration(
-                            color: Color(0xFF10B981),
-                            shape: BoxShape.circle,
+            ),
+            Expanded(
+              child: Container(
+                transform: Matrix4.translationValues(0.0, -20.0, 0.0),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceCard,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(AppDimens.radiusXL),
+                  ),
+                  border: Border(top: BorderSide(color: AppColors.hairline)),
+                ),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(AppDimens.lg),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          FintechIconBadge(
+                            icon: Icons.coffee_rounded,
+                            color: AppColors.primary,
+                            size: 52,
+                            iconSize: 26,
                           ),
-                          child: const Icon(
-                            Icons.coffee,
-                            color: Colors.white,
-                            size: 30,
+                          const SizedBox(width: AppDimens.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Kopi Kenangan',
+                                  style: AppStyles.heading2,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Makanan & Minuman',
+                                  style: AppStyles.bodyTextSecondary,
+                                ),
+                                const SizedBox(height: 6),
+                                FintechStatusBadge(
+                                  label: 'Pengeluaran',
+                                  color: AppColors.negative,
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: AppDimens.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Kopi Kenangan',
-                                style: AppStyles.heading2.copyWith(
-                                  color: Colors.black,
-                                ),
-                              ),
-                              Text(
-                                'Makanan & Minuman',
-                                style: AppStyles.bodyTextSecondary.copyWith(
-                                  color: Colors.grey,
-                                ),
-                              ),
-                              Container(
-                                margin: const EdgeInsets.only(top: 4),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFE0F2F1),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  'Pengeluaran',
-                                  style: AppStyles.caption.copyWith(
-                                    color: const Color(0xFF10B981),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppDimens.xl),
-                    Text(
-                      '-25.000',
-                      style: AppStyles.heading1.copyWith(
-                        color: Colors.red,
-                        fontSize: 32,
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: AppDimens.xl),
-
-                    _buildDetailRow(Icons.calendar_today, '26 Agustus 2024'),
-                    _buildDetailRow(Icons.access_time, '08:15'),
-                    _buildDetailRow(
-                      Icons.location_on_outlined,
-                      'Jl. Sudirman No. 45\nJakarta Pusat',
-                    ),
-                    _buildDetailRow(
-                      Icons.notes,
-                      'Catatan\nNgopi sebelum kerja ☕',
-                    ),
-                    _buildDetailRow(
-                      Icons.payment,
-                      'Metode Pembayaran\nDompet Digital',
-                    ),
-                    _buildDetailRow(
-                      Icons.local_offer_outlined,
-                      'Tag\nKopi, Harian',
-                    ),
-
-                    const SizedBox(height: AppDimens.xl),
-                    Text(
-                      'Foto Struk',
-                      style: AppStyles.bodyText.copyWith(
-                        color: Colors.black,
-                        fontWeight: FontWeight.bold,
+                      const SizedBox(height: AppDimens.lg),
+                      Text(
+                        '-Rp 25.000',
+                        style: AppStyles.figureHero.copyWith(
+                          color: AppColors.negative,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppDimens.sm),
-                    Row(
-                      children: [
-                        Container(
-                          width: 60,
-                          height: 80,
-                          color: Colors.grey[300],
-                          child: const Icon(Icons.receipt, color: Colors.grey),
-                        ),
-                        const SizedBox(width: AppDimens.sm),
-                        Container(
-                          width: 60,
-                          height: 80,
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: Colors.grey[300]!,
-                              style: BorderStyle.solid,
-                            ),
-                            borderRadius: BorderRadius.circular(
-                              AppDimens.radiusS,
-                            ),
-                          ),
-                          child: const Icon(Icons.add, color: Colors.grey),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: AppDimens.xxl),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 55,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF10B981),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              AppDimens.radiusM,
-                            ),
+                      const SizedBox(height: AppDimens.lg),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSection,
+                          borderRadius: BorderRadius.circular(
+                            AppDimens.radiusL,
                           ),
                         ),
+                        child: Column(
+                          children: [
+                            _buildDetailRow(
+                              Icons.calendar_today_outlined,
+                              'Tanggal',
+                              '26 Agustus 2024 · 08:15',
+                            ),
+                            const FintechHairlineDivider(indent: 52),
+                            _buildDetailRow(
+                              Icons.location_on_outlined,
+                              'Lokasi',
+                              'Jl. Sudirman No. 45, Jakarta Pusat',
+                            ),
+                            const FintechHairlineDivider(indent: 52),
+                            _buildDetailRow(
+                              Icons.notes_rounded,
+                              'Catatan',
+                              'Ngopi sebelum kerja',
+                            ),
+                            const FintechHairlineDivider(indent: 52),
+                            _buildDetailRow(
+                              Icons.payment_rounded,
+                              'Metode Pembayaran',
+                              'Dompet Digital',
+                            ),
+                            const FintechHairlineDivider(indent: 52),
+                            _buildDetailRow(
+                              Icons.local_offer_outlined,
+                              'Tag',
+                              'Kopi, Harian',
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppDimens.lg),
+                      Text('Foto Struk', style: AppStyles.sectionLabel),
+                      const SizedBox(height: AppDimens.sm),
+                      Row(
+                        children: [
+                          Container(
+                            width: 64,
+                            height: 82,
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceSection,
+                              borderRadius: BorderRadius.circular(
+                                AppDimens.radiusM,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.receipt_long_outlined,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(width: AppDimens.s12),
+                          Container(
+                            width: 64,
+                            height: 82,
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceSection,
+                              border: Border.all(color: AppColors.hairline),
+                              borderRadius: BorderRadius.circular(
+                                AppDimens.radiusM,
+                              ),
+                            ),
+                            child: Icon(
+                              Icons.add_rounded,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppDimens.xl),
+                      CustomButton(
+                        text: 'Edit Transaksi',
+                        usePill: true,
+                        gradient: AppColors.primaryButtonGradient,
                         onPressed: () {},
-                        child: Text(
-                          'Edit Transaksi',
-                          style: AppStyles.bodyText.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildDetailRow(IconData icon, String text) {
+  Widget _buildDetailRow(IconData icon, String label, String value) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppDimens.lg),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.md,
+        vertical: AppDimens.s12,
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: Colors.grey, size: 24),
-          const SizedBox(width: AppDimens.md),
+          Icon(icon, color: AppColors.textMuted, size: 20),
+          const SizedBox(width: AppDimens.s12),
           Expanded(
-            child: Text(
-              text,
-              style: AppStyles.bodyText.copyWith(color: Colors.black87),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: AppStyles.caption),
+                const SizedBox(height: 2),
+                Text(value, style: AppStyles.bodyMedium),
+              ],
             ),
           ),
         ],

@@ -1,22 +1,32 @@
+import 'package:cuan_track/core/constants/app_dimens.dart';
+import 'package:cuan_track/core/theme/app_colors.dart';
+import 'package:cuan_track/core/theme/app_motion.dart';
+import 'package:cuan_track/core/theme/app_styles.dart';
+import 'package:cuan_track/core/widgets/app_canvas_background.dart';
+import 'package:cuan_track/core/widgets/cuan_flow_logo.dart';
+import 'package:cuan_track/core/widgets/custom_button.dart';
+import 'package:cuan_track/core/widgets/fintech_components.dart';
 import 'package:cuan_track/features/onboarding/presentation/widgets/animations/scene_1_receipt_anim.dart';
 import 'package:cuan_track/features/onboarding/presentation/widgets/animations/scene_2_budget_anim.dart';
 import 'package:cuan_track/features/onboarding/presentation/widgets/animations/scene_3_rocket_anim.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:cuan_track/core/utils/app_sizes.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../auth/presentation/pages/login_screen.dart';
 import '../cubit/onboarding_cubit.dart';
 
 class OnboardingModel {
   final Widget animationWidget;
+  final String badgeLabel;
   final String title;
   final String subtitle;
   final String btnText;
 
   OnboardingModel({
     required this.animationWidget,
+    required this.badgeLabel,
     required this.title,
     required this.subtitle,
     required this.btnText,
@@ -42,24 +52,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _pages = [
       OnboardingModel(
         animationWidget: const Scene1ReceiptAnim(),
-        title: 'Pantau Setiap Rupiah',
+        badgeLabel: 'Pencatatan Cerdas',
+        title: 'Catat setiap transaksi',
         subtitle:
-            'Catat dan pantau setiap pengeluaran harianmu dengan mudah untuk pengelolaan keuangan yang lebih baik.',
-        btnText: 'Lanjut ke Atur Anggaran',
+            'Pantau pemasukan dan pengeluaran harian dalam satu buku kas yang rapi',
+        btnText: 'Lanjut',
       ),
       OnboardingModel(
         animationWidget: const Scene2BudgetAnim(),
-        title: 'Atur Anggaran Cerdas',
+        badgeLabel: 'Kontrol Anggaran',
+        title: 'Tetapkan batas anggaran',
         subtitle:
-            'Kelola pengeluaran Anda dengan menetapkan batas anggaran yang realistis setiap bulannya agar target finansial tercapai.',
-        btnText: 'Lanjut ke Kebebasan Finansial',
+            'Atur batas pengeluaran bulanan per kategori dan pantau realisasinya secara langsung',
+        btnText: 'Lanjut',
       ),
       OnboardingModel(
         animationWidget: const Scene3RocketAnim(),
-        title: 'Capai Kebebasan Finansial',
+        badgeLabel: 'Target & Privasi',
+        title: 'Pantau tabungan dan hutang',
         subtitle:
-            'Wujudkan impianmu dengan perencanaan keuangan yang lebih matang, terukur, dan otomatis bersama kami.',
-        btnText: 'Mulai Sekarang',
+            'Catat target tabungan, cicilan, serta piutang dalam format yang jelas dan terenkripsi',
+        btnText: 'Mulai',
       ),
     ];
   }
@@ -86,49 +99,64 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     await prefs.setBool('hasSeenOnboarding', true);
 
     if (mounted) {
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(builder: (context) => const LoginScreen()),
-      );
+      Navigator.pushReplacement(context, AppMotion.route(const LoginScreen()));
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // Set system UI to light text (since background is dark)
+    Theme.of(context);
+    final isLight = AppColors.isLight;
     SystemChrome.setSystemUIOverlayStyle(
-      SystemUiOverlayStyle.light.copyWith(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: const Color(0xFF020617),
-      ),
+      (isLight ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
+          .copyWith(
+            statusBarColor: Colors.transparent,
+            systemNavigationBarColor: AppColors.background,
+          ),
     );
 
     return BlocProvider(
       create: (context) => OnboardingCubit(),
       child: BlocBuilder<OnboardingCubit, int>(
         builder: (context, currentIndex) {
-          return Scaffold(
-            // Dark Slate-950 background
-            backgroundColor: const Color(0xFF020617),
-            body: SafeArea(
-              child: Column(
+          return AppCanvasBackground(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              body: Stack(
                 children: [
-                  _buildHeader(currentIndex),
-                  Expanded(
-                    child: PageView.builder(
-                      controller: _pageController,
-                      onPageChanged: (index) {
-                        context.read<OnboardingCubit>().pageChanged(index);
-                      },
-                      itemCount: _pages.length,
-                      itemBuilder: (context, index) {
-                        // We don't use the builder index directly to allow smooth swiping
-                        // But we map the specific pages.
-                        return _buildPageContent(_pages[index]);
-                      },
+                  Positioned(
+                    top: -80,
+                    left: 0,
+                    right: 0,
+                    height: 360,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: AppColors.ambientEmeraldGlow,
+                      ),
                     ),
                   ),
-                  _buildFooter(context, currentIndex),
+                  SafeArea(
+                    child: Column(
+                      children: [
+                        _buildHeader(currentIndex),
+                        Expanded(
+                          child: PageView.builder(
+                            controller: _pageController,
+                            onPageChanged: (index) {
+                              context.read<OnboardingCubit>().pageChanged(
+                                index,
+                              );
+                            },
+                            itemCount: _pages.length,
+                            itemBuilder: (context, index) {
+                              return _buildPageContent(_pages[index]);
+                            },
+                          ),
+                        ),
+                        _buildFooter(context, currentIndex),
+                      ],
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -139,75 +167,78 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildHeader(int index) {
-    if (index >= _pages.length - 1) {
-      return const SizedBox(height: 56);
-    }
-
     return Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: AppSizes.padding24,
-        vertical: AppSizes.padding16,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppDimens.lg,
+        vertical: AppDimens.md,
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          GestureDetector(
-            onTap: _finishOnboarding,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1e293b).withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFF334155)),
-              ),
-              child: const Text(
-                'Lewati',
-                style: TextStyle(
-                  color: Color(0xFFcbd5e1),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
+          CuanFlowBrandHeader(
+            logoSize: 26,
+            fontSize: 17,
+            accentTextColor: AppColors.primary,
+          ),
+          if (index < _pages.length - 1)
+            GestureDetector(
+              onTap: _finishOnboarding,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.s12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceCard,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                  border: Border.all(color: AppColors.hairline),
+                ),
+                child: Text(
+                  'Lewati',
+                  style: AppStyles.caption.copyWith(
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
               ),
-            ),
-          ),
+            )
+          else
+            const SizedBox(height: 28),
         ],
       ),
     );
   }
 
   Widget _buildPageContent(OnboardingModel page) {
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: AppSizes.padding24),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: AppDimens.lg),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          // Animation Widget
-          page.animationWidget,
-
-          SizedBox(height: AppSizes.padding32),
-
-          // Title
+          const SizedBox(height: AppDimens.md),
+          FintechCard(
+            gradient: AppColors.cardTonalGradient,
+            borderColor: AppColors.hairlineStrong,
+            radius: AppDimens.radiusHero,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDimens.md,
+              vertical: AppDimens.lg,
+            ),
+            child: Center(child: page.animationWidget),
+          ),
+          const SizedBox(height: AppDimens.lg),
+          FintechStatusBadge(label: page.badgeLabel, color: AppColors.primary),
+          const SizedBox(height: AppDimens.s12),
           Text(
             page.title,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: AppSizes.font24,
-              fontWeight: FontWeight.w800,
-            ),
+            style: AppStyles.heading1.copyWith(fontWeight: FontWeight.w600),
           ),
-          SizedBox(height: AppSizes.padding12),
-
-          // Subtitle
+          const SizedBox(height: AppDimens.s12),
           Text(
             page.subtitle,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: const Color(0xFFcbd5e1),
-              fontSize: AppSizes.font14,
-              height: 1.5,
-              fontWeight: FontWeight.w400,
-            ),
+            style: AppStyles.bodyTextSecondary.copyWith(height: 1.5),
           ),
         ],
       ),
@@ -216,86 +247,43 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Widget _buildFooter(BuildContext context, int index) {
     return Padding(
-      padding: EdgeInsets.all(AppSizes.padding24),
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.lg,
+        AppDimens.sm,
+        AppDimens.lg,
+        AppDimens.lg,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Pagination Dots
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(
               _pages.length,
               (dotIndex) => AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                margin: EdgeInsets.symmetric(horizontal: AppSizes.padding4),
-                height: 8,
-                width: index == dotIndex ? 24 : 8,
+                duration: AppDimens.durationEnter,
+                curve: AppDimens.motionCurve,
+                margin: const EdgeInsets.symmetric(horizontal: AppDimens.xs),
+                height: 6,
+                width: index == dotIndex ? 24 : 6,
                 decoration: BoxDecoration(
                   color: index == dotIndex
-                      ? const Color(0xFF34d399) // Emerald-400
-                      : const Color(0xFF334155), // Slate-700
-                  borderRadius: BorderRadius.circular(4),
+                      ? AppColors.primary
+                      : AppColors.surfaceElevated,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
                 ),
               ),
             ),
           ),
-          SizedBox(height: AppSizes.padding32),
-
-          // Action Button
-          SizedBox(
-            width: double.infinity,
-            height: 56, // Match HTML button height
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFF10b981),
-                    Color(0xFF2dd4bf),
-                  ], // Emerald-500 to Teal-400
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                ),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF10b981).withValues(alpha: 0.25),
-                    blurRadius: 15,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: ElevatedButton(
-                onPressed: () => _goToNextPage(index),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.transparent,
-                  shadowColor: Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      _pages[index].btnText,
-                      style: TextStyle(
-                        color: const Color(0xFF020617), // Slate-950
-                        fontSize: AppSizes.font16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    SizedBox(width: AppSizes.padding8),
-                    const Icon(
-                      Icons.arrow_forward_rounded,
-                      color: Color(0xFF020617),
-                      size: 20,
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          const SizedBox(height: AppDimens.lg),
+          CustomButton(
+            text: _pages[index].btnText,
+            usePill: true,
+            gradient: AppColors.primaryButtonGradient,
+            height: AppDimens.buttonHeightL,
+            onPressed: () => _goToNextPage(index),
           ),
-          SizedBox(height: AppSizes.padding16),
+          const SizedBox(height: AppDimens.xs),
         ],
       ),
     );

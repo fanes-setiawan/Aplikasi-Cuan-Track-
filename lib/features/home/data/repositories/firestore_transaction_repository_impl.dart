@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../../core/services/encryption_service.dart';
 import '../../domain/entities/transaction_entity.dart';
 import '../../domain/repositories/transaction_repository.dart';
 
@@ -103,10 +104,11 @@ class FirestoreTransactionRepositoryImpl implements TransactionRepository {
           .where('userId', isEqualTo: userId)
           .get();
 
+      final enc = EncryptionService.instance;
       double balance = 0;
       for (final doc in snapshot.docs) {
         final data = doc.data();
-        final amount = (data['amount'] ?? 0).toDouble();
+        final amount = enc.decryptDouble(data['amount']);
         final type = data['type'] ?? 'expense';
 
         if (type == 'income') {
@@ -132,6 +134,7 @@ class FirestoreTransactionRepositoryImpl implements TransactionRepository {
           .where('userId', isEqualTo: userId)
           .get();
 
+      final enc = EncryptionService.instance;
       double expenses = 0;
       for (final doc in snapshot.docs) {
         final data = doc.data();
@@ -142,7 +145,7 @@ class FirestoreTransactionRepositoryImpl implements TransactionRepository {
           final date = dateObj.toDate();
           if (date.isAfter(startOfMonth) ||
               date.isAtSameMomentAs(startOfMonth)) {
-            expenses += (data['amount'] ?? 0).toDouble();
+            expenses += enc.decryptDouble(data['amount']);
           }
         }
       }
@@ -163,6 +166,7 @@ class FirestoreTransactionRepositoryImpl implements TransactionRepository {
           .where('userId', isEqualTo: userId)
           .get();
 
+      final enc = EncryptionService.instance;
       double income = 0;
       for (final doc in snapshot.docs) {
         final data = doc.data();
@@ -173,7 +177,7 @@ class FirestoreTransactionRepositoryImpl implements TransactionRepository {
           final date = dateObj.toDate();
           if (date.isAfter(startOfMonth) ||
               date.isAtSameMomentAs(startOfMonth)) {
-            income += (data['amount'] ?? 0).toDouble();
+            income += enc.decryptDouble(data['amount']);
           }
         }
       }
@@ -194,6 +198,7 @@ class FirestoreTransactionRepositoryImpl implements TransactionRepository {
           .where('userId', isEqualTo: userId)
           .get();
 
+      final enc = EncryptionService.instance;
       final Map<String, double> expenseData = {};
       for (final doc in snapshot.docs) {
         final data = doc.data();
@@ -204,8 +209,9 @@ class FirestoreTransactionRepositoryImpl implements TransactionRepository {
           final date = dateObj.toDate();
           if (date.isAfter(startOfMonth) ||
               date.isAtSameMomentAs(startOfMonth)) {
-            final amount = (data['amount'] ?? 0).toDouble();
-            final String category = data['categoryName'] ?? 'Lainnya';
+            final amount = enc.decryptDouble(data['amount']);
+            final String category =
+                enc.decryptString(data['categoryName']) ?? 'Lainnya';
             expenseData[category] = (expenseData[category] ?? 0) + amount;
           }
         }

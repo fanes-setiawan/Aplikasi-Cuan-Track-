@@ -1,18 +1,22 @@
-import 'package:cuan_track/core/utils/app_sizes.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
+import '../../../../core/constants/app_dimens.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_styles.dart';
-import '../../../../core/constants/app_dimens.dart';
 import '../../../../core/utils/app_helpers.dart';
 import '../../../../core/utils/excel_helper.dart';
-import 'package:intl/intl.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/custom_button.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/fintech_components.dart';
 import '../../../../injection_container.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import '../../domain/entities/transaction_entity.dart';
-import '../../domain/repositories/transaction_repository.dart';
 import '../../../category/domain/repositories/category_repository.dart';
 import '../../../payment_method/domain/repositories/payment_method_repository.dart';
+import '../../domain/entities/transaction_entity.dart';
+import '../../domain/repositories/transaction_repository.dart';
 
 class ImportExcelScreen extends StatefulWidget {
   const ImportExcelScreen({super.key});
@@ -28,122 +32,210 @@ class _ImportExcelScreenState extends State<ImportExcelScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF020617),
-      appBar: AppBar(
-        title: Text('Import Transaksi Excel', style: AppStyles.heading3.copyWith(color: Colors.white)),
-        centerTitle: true,
-        elevation: 0,
+    Theme.of(context);
+    return AppCanvasBackground(
+      child: Scaffold(
         backgroundColor: Colors.transparent,
-        iconTheme: const IconThemeData(color: Colors.white),
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-              children: [
-                _buildHeader(),
-                Expanded(
-                  child: _previewData.isEmpty
-                      ? _buildEmptyState()
-                      : _buildPreviewList(),
-                ),
-                if (_previewData.isNotEmpty) _buildFooter(),
-              ],
+        appBar: AppBar(
+          title: Text('Import Transaksi Excel', style: AppStyles.heading3),
+          centerTitle: true,
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          leading: IconButton(
+            icon: Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: AppColors.textPrimary,
+              size: AppDimens.iconM,
             ),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ),
+        body: _isLoading
+            ? Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(color: AppColors.primary),
+                    const SizedBox(height: AppDimens.md),
+                    Text(
+                      'Memproses data Excel...',
+                      style: AppStyles.bodyTextSecondary,
+                    ),
+                  ],
+                ),
+              )
+            : Column(
+                children: [
+                  _buildHeader(),
+                  Expanded(
+                    child: _previewData.isEmpty
+                        ? _buildEmptyState()
+                        : _buildPreviewList(),
+                  ),
+                  if (_previewData.isNotEmpty) _buildFooter(),
+                ],
+              ),
+      ),
     );
   }
 
   Widget _buildHeader() {
-    return Container(
-      padding: EdgeInsets.all(AppSizes.padding16),
-      margin: EdgeInsets.symmetric(
-        horizontal: AppSizes.padding16,
-        vertical: AppSizes.paddingV8,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.screenHorizontal,
+        AppDimens.sm,
+        AppDimens.screenHorizontal,
+        AppDimens.s12,
       ),
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(AppDimens.radiusL),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.1)),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Icon(Icons.info_outline, color: AppColors.primary),
-              SizedBox(width: AppSizes.padding12),
-              Expanded(
-                child: Text(
-                  'Gunakan template kami untuk memastikan format data sudah benar.',
-                  style: AppStyles.caption,
+      child: FintechCard(
+        gradient: AppColors.aiAccentGradient,
+        borderColor: AppColors.emeraldBorder,
+        padding: const EdgeInsets.all(AppDimens.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FintechIconBadge(
+                  icon: Icons.table_chart_outlined,
+                  color: AppColors.emeraldBright,
+                  size: 40,
+                  iconSize: 20,
+                ),
+                const SizedBox(width: AppDimens.s12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Format File .xlsx', style: AppStyles.bodyMedium),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Gunakan template resmi agar kolom transaksi terbaca akurat. Hindari mengimpor file yang sama berulang kali.',
+                        style: AppStyles.caption.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (_selectedFile != null) ...[
+              const SizedBox(height: AppDimens.s12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.s12,
+                  vertical: AppDimens.sm,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.heroPillBackground,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusM),
+                  border: Border.all(color: AppColors.hairline),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.insert_drive_file_outlined,
+                      color: AppColors.emeraldBright,
+                      size: 16,
+                    ),
+                    const SizedBox(width: AppDimens.sm),
+                    Expanded(
+                      child: Text(
+                        _selectedFile!.name,
+                        style: AppStyles.caption.copyWith(
+                          color: AppColors.textPrimary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              TextButton(
-                onPressed: _downloadTemplate,
-                child: const Text('Unduh Template'),
-              ),
             ],
-          ),
-          SizedBox(height: AppSizes.paddingV16),
-          ElevatedButton.icon(
-            onPressed: _pickFile,
-            icon: const Icon(Icons.file_upload_outlined),
-            label: Text(
-              _selectedFile == null ? 'Pilih File Excel' : 'Ganti File',
+            const SizedBox(height: AppDimens.md),
+            Row(
+              children: [
+                Expanded(
+                  child: CustomButton(
+                    text: 'Unduh Template',
+                    isOutlined: true,
+                    backgroundColor: AppColors.surfaceCard,
+                    onPressed: _downloadTemplate,
+                  ),
+                ),
+                const SizedBox(width: AppDimens.s12),
+                Expanded(
+                  child: CustomButton(
+                    text: _selectedFile == null ? 'Pilih File' : 'Ganti File',
+                    gradient: AppColors.primaryButtonGradient,
+                    onPressed: _pickFile,
+                  ),
+                ),
+              ],
             ),
-            style: ElevatedButton.styleFrom(
-              minimumSize: const Size(double.infinity, 50),
-              backgroundColor: AppColors.primary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppDimens.radiusM),
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.move_to_inbox_outlined,
-            size: 64,
-            color: AppColors.textSecondary.withValues(alpha: 0.3),
-          ),
-          SizedBox(height: AppSizes.paddingV16),
-          Text('Belum ada file yang dipilih', style: AppStyles.bodyText.copyWith(color: Colors.white)),
-          SizedBox(height: AppSizes.paddingV8),
-          Text(
-            'Pilih file .xlsx untuk melihat preview',
-            style: AppStyles.caption,
-          ),
-        ],
+    return const Center(
+      child: EmptyState(
+        title: 'Belum ada file dipilih',
+        subtitle:
+            'Pilih file .xlsx dari perangkat Anda untuk melihat pratinjau transaksi sebelum diimpor.',
       ),
     );
   }
 
   Widget _buildPreviewList() {
+    double previewIncome = 0;
+    double previewExpense = 0;
+    for (final item in _previewData) {
+      final amount = (item['amount'] as num).toDouble();
+      if (item['type'] == 'income') {
+        previewIncome += amount;
+      } else {
+        previewExpense += amount;
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: AppSizes.padding16,
-            vertical: AppSizes.paddingV8,
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.screenHorizontal,
+            AppDimens.xs,
+            AppDimens.screenHorizontal,
+            AppDimens.sm,
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Preview Data (${_previewData.length} Baris)',
-                style: AppStyles.heading3.copyWith(color: Colors.white),
+              Expanded(
+                child: Row(
+                  children: [
+                    Text('Preview Data', style: AppStyles.cardTitle),
+                    const SizedBox(width: AppDimens.sm),
+                    FintechStatusBadge(
+                      label: '${_previewData.length} baris',
+                      color: AppColors.primary,
+                    ),
+                  ],
+                ),
               ),
               IconButton(
-                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                tooltip: 'Hapus pilihan file',
+                icon: Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppColors.negative,
+                  size: 20,
+                ),
                 onPressed: () => setState(() {
                   _previewData = [];
                   _selectedFile = null;
@@ -152,66 +244,145 @@ class _ImportExcelScreenState extends State<ImportExcelScreen> {
             ],
           ),
         ),
-        Expanded(
-          child: ListView.separated(
-            padding: EdgeInsets.symmetric(horizontal: AppSizes.padding16),
-            itemCount: _previewData.length,
-            separatorBuilder: (context, index) => const Divider(),
-            itemBuilder: (context, index) {
-              final item = _previewData[index];
-              return ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(item['title'], style: AppStyles.bodyText.copyWith(color: Colors.white)),
-                subtitle: Text(
-                  '${item['categoryName']} • ${item['paymentMethodName']}',
-                  style: AppStyles.caption,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppDimens.screenHorizontal,
+            0,
+            AppDimens.screenHorizontal,
+            AppDimens.s12,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: FintechMetricTile(
+                  label: 'Pemasukan',
+                  value: AppHelpers.formatCurrencyIdr(previewIncome),
+                  icon: Icons.arrow_upward_rounded,
+                  accentColor: AppColors.positive,
                 ),
-                trailing: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '${item['type'] == 'income' ? '+' : '-'}${AppHelpers.formatCurrencyIdr(item['amount'])}',
-                      style: AppStyles.bodyText.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: item['type'] == 'income'
-                            ? Colors.green
-                            : Colors.red,
-                      ),
-                    ),
-                    Text(
-                      DateFormat('dd MMM yyyy').format(item['date']),
-                      style: AppStyles.caption,
-                    ),
-                  ],
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FintechMetricTile(
+                  label: 'Pengeluaran',
+                  value: AppHelpers.formatCurrencyIdr(previewExpense),
+                  icon: Icons.arrow_downward_rounded,
+                  accentColor: AppColors.negative,
                 ),
-              );
-            },
+              ),
+            ],
           ),
         ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppDimens.screenHorizontal,
+            ),
+            child: FintechCard(
+              padding: EdgeInsets.zero,
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(vertical: AppDimens.xs),
+                itemCount: _previewData.length,
+                separatorBuilder: (context, index) => Divider(
+                  height: 1,
+                  color: AppColors.hairline,
+                  indent: AppDimens.md,
+                  endIndent: AppDimens.md,
+                ),
+                itemBuilder: (context, index) {
+                  final item = _previewData[index];
+                  final isIncome = item['type'] == 'income';
+                  final amountColor = isIncome
+                      ? AppColors.positive
+                      : AppColors.negative;
+
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.md,
+                      vertical: AppDimens.s12,
+                    ),
+                    child: Row(
+                      children: [
+                        FintechIconBadge(
+                          icon: isIncome
+                              ? Icons.south_west_rounded
+                              : Icons.north_east_rounded,
+                          color: amountColor,
+                          size: 38,
+                          iconSize: 18,
+                          isCircle: true,
+                        ),
+                        const SizedBox(width: AppDimens.s12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item['title'].toString(),
+                                style: AppStyles.bodyMedium,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${item['categoryName']} · ${item['paymentMethodName']}',
+                                style: AppStyles.caption,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: AppDimens.sm),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${isIncome ? '+' : '-'}${AppHelpers.formatCurrencyIdr(item['amount'])}',
+                              style: AppStyles.figureCompact.copyWith(
+                                color: amountColor,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              DateFormat('dd MMM yyyy').format(item['date']),
+                              style: AppStyles.caption.copyWith(fontSize: 11),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppDimens.s12),
       ],
     );
   }
 
   Widget _buildFooter() {
     return Container(
-      padding: EdgeInsets.all(AppSizes.padding16),
+      padding: const EdgeInsets.fromLTRB(
+        AppDimens.screenHorizontal,
+        AppDimens.s12,
+        AppDimens.screenHorizontal,
+        AppDimens.md,
+      ),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
-        border: Border(top: BorderSide(color: const Color(0xFF1E293B))),
+        color: AppColors.surfaceDeep,
+        border: Border(top: BorderSide(color: AppColors.hairline)),
       ),
       child: SafeArea(
-        child: ElevatedButton(
-          onPressed: _importData,
-          style: ElevatedButton.styleFrom(
-            minimumSize: const Size(double.infinity, 50),
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppDimens.radiusM),
-            ),
-          ),
-          child: Text('Import Sekarang', style: AppStyles.buttonText),
+        top: false,
+        child: CustomButton(
+          text: 'Import ${_previewData.length} Transaksi',
+          usePill: true,
+          height: AppDimens.buttonHeightL,
+          gradient: AppColors.primaryButtonGradient,
+          onPressed: _isLoading ? () {} : _importData,
         ),
       ),
     );
@@ -262,7 +433,7 @@ class _ImportExcelScreenState extends State<ImportExcelScreen> {
   }
 
   Future<void> _importData() async {
-    if (_previewData.isEmpty) return;
+    if (_previewData.isEmpty || _isLoading) return;
 
     setState(() => _isLoading = true);
 

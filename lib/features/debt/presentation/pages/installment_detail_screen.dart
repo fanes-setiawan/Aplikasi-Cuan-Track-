@@ -1,19 +1,24 @@
-import 'package:cuan_track/core/utils/app_sizes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_styles.dart';
+
 import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
+import '../../../../core/theme/app_styles.dart';
 import '../../../../core/utils/app_helpers.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/fintech_components.dart';
 import '../../domain/entities/debt_entity.dart';
 import '../bloc/debt_bloc.dart';
 import '../bloc/debt_event.dart';
 import '../bloc/debt_state.dart';
+import 'add_debt_screen.dart';
 
 class InstallmentDetailScreen extends StatefulWidget {
   final DebtEntity debt;
   final String userId;
+
   const InstallmentDetailScreen({
     super.key,
     required this.debt,
@@ -26,7 +31,7 @@ class InstallmentDetailScreen extends StatefulWidget {
 }
 
 class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
-  final List<String> _months = [
+  final List<String> _months = const [
     'Januari',
     'Februari',
     'Maret',
@@ -53,24 +58,30 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          backgroundColor: Colors.white,
+          backgroundColor: AppColors.surfaceCard,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppSizes.radius16),
+            borderRadius: BorderRadius.circular(AppDimens.radiusXL),
+            side: BorderSide(color: AppColors.hairline),
           ),
           title: Text(
-            'Ubah Status - $monthLabel $yearLabel',
-            style: AppStyles.heading2,
+            'Ubah Status · $monthLabel $yearLabel',
+            style: AppStyles.heading3,
           ),
           content: Text(
             currentIsPaid
-                ? 'Bulan ini ($monthLabel $yearLabel) sudah lunas. Apakah Anda ingin menandai bulan ini sebagai BELUM BAYAR?'
-                : 'Bulan ini ($monthLabel $yearLabel) belum dibayar. Apakah Anda ingin menandai bulan ini sebagai LUNAS?',
-            style: AppStyles.bodyText,
+                ? 'Cicilan $monthLabel $yearLabel (${AppHelpers.formatCurrencyIdr(debt.monthlyPayment)}) sudah lunas. Tandai sebagai BELUM BAYAR?'
+                : 'Konfirmasi pembayaran cicilan $monthLabel $yearLabel sebesar ${AppHelpers.formatCurrencyIdr(debt.monthlyPayment)} sebagai LUNAS?',
+            style: AppStyles.bodyTextSecondary,
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: Text('Batal', style: AppStyles.bodyText),
+              child: Text(
+                'Batal',
+                style: AppStyles.bodyMedium.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
             ),
             ElevatedButton(
               onPressed: () {
@@ -86,11 +97,19 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
                 Navigator.pop(ctx);
               },
               style: ElevatedButton.styleFrom(
-                backgroundColor: currentIsPaid ? Colors.red : Colors.green,
+                backgroundColor: currentIsPaid
+                    ? AppColors.negative
+                    : AppColors.primary,
+                foregroundColor: currentIsPaid
+                    ? Colors.white
+                    : AppColors.onPrimary,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppDimens.radiusM),
+                ),
               ),
               child: Text(
                 currentIsPaid ? 'Tandai Belum Bayar' : 'Tandai Lunas',
-                style: const TextStyle(color: Colors.white),
               ),
             ),
           ],
@@ -104,12 +123,25 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          title: Text('Hapus Catatan', style: AppStyles.heading2),
-          content: const Text('Apakah Anda yakin ingin menghapus catatan ini?'),
+          backgroundColor: AppColors.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDimens.radiusXL),
+            side: BorderSide(color: AppColors.hairline),
+          ),
+          title: Text('Hapus Catatan', style: AppStyles.heading3),
+          content: Text(
+            'Apakah Anda yakin ingin menghapus catatan cicilan "${debt.title.isNotEmpty ? debt.title : debt.personName}"?',
+            style: AppStyles.bodyTextSecondary,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text(
+                'Batal',
+                style: AppStyles.bodyMedium.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
             ),
             ElevatedButton(
               onPressed: () {
@@ -117,10 +149,14 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
                   DeleteDebt(widget.userId, debt.id),
                 );
                 Navigator.pop(ctx);
-                Navigator.pop(context); // Pop detail screen as well
+                Navigator.pop(context);
               },
-              style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-              child: const Text('Hapus', style: TextStyle(color: Colors.white)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.negative,
+                foregroundColor: Colors.white,
+                elevation: 0,
+              ),
+              child: const Text('Hapus'),
             ),
           ],
         );
@@ -136,10 +172,10 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
           if (state.isPaidOff) {
             AppHelpers.showSnackBar(
               context,
-              'Lunas! Hutang/Piutang atas nama ${state.debt.personName} telah lunas.',
+              'Lunas! Cicilan atas nama ${state.debt.personName} telah lunas.',
             );
           } else {
-            AppHelpers.showSnackBar(context, 'Berhasil mencatat pembayaran');
+            AppHelpers.showSnackBar(context, 'Berhasil memperbarui cicilan');
           }
         } else if (state is DebtError) {
           AppHelpers.showSnackBar(context, state.message, isError: true);
@@ -148,313 +184,283 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
       builder: (context, state) {
         DebtEntity debt = widget.debt;
         if (state is DebtLoaded) {
-          try {
-            debt = state.debts.firstWhere((d) => d.id == widget.debt.id);
-          } catch (_) {}
+          for (final d in state.debts) {
+            if (d.id == widget.debt.id) {
+              debt = d;
+              break;
+            }
+          }
         }
 
-        final percent = debt.totalMonths > 0
-            ? (debt.paidMonths / debt.totalMonths)
-            : 0.0;
-        final progressPercent = (percent * 100).toInt();
-        final totalRemaining = debt.amount - debt.paidAmount;
+        final double percent = debt.totalMonths > 0
+            ? (debt.paidMonths / debt.totalMonths).clamp(0.0, 1.0)
+            : (debt.amount > 0
+                  ? (debt.paidAmount / debt.amount).clamp(0.0, 1.0)
+                  : 0.0);
+        final int progressPercent = (percent * 100).round();
+        final double totalRemaining = (debt.amount - debt.paidAmount).clamp(
+          0.0,
+          double.infinity,
+        );
 
-        return Scaffold(
-          backgroundColor: const Color(0xFFF8F9FA),
-          appBar: AppBar(
-            backgroundColor: Colors.white,
-            elevation: 0,
-            leading: IconButton(
-              icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
-              onPressed: () => Navigator.pop(context),
-            ),
-            title: Text(
-              debt.title.isNotEmpty ? debt.title : 'Cicilan Saya',
-              style: AppStyles.heading2,
-            ),
-            centerTitle: true,
-            actions: [
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert, color: AppColors.textPrimary),
-                color: Colors.white,
-                onSelected: (value) {
-                  if (value == 'delete') {
-                    _showDeleteConfirmDialog(context, debt);
-                  }
-                },
-                itemBuilder: (BuildContext context) => [
-                  PopupMenuItem<String>(
-                    value: 'delete',
-                    child: Row(
-                      children: [
-                        Icon(Icons.delete_outline, color: Colors.red, size: 20),
-                        SizedBox(width: AppSizes.padding8),
-                        Text(
-                          'Hapus Catatan',
-                          style: TextStyle(color: Colors.red),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          body: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppDimens.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(AppDimens.lg),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(AppDimens.radiusL),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.03),
-                        blurRadius: 15,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'PROGRESS PELUNASAN',
-                            style: AppStyles.caption.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: AppColors.textHint,
-                              letterSpacing: 0.8,
-                              fontSize: AppSizes.font10,
-                            ),
-                          ),
-                          Text(
-                            '$progressPercent%',
-                            style: TextStyle(
-                              color: Color(0xFF0D47A1),
-                              fontWeight: FontWeight.bold,
-                              fontSize: AppSizes.font14,
-                            ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: AppSizes.paddingV8),
-                      Text(
-                        '${debt.paidMonths} dari ${debt.totalMonths} bulan lunas',
-                        style: AppStyles.bodyText.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      SizedBox(height: AppSizes.paddingV12),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(AppSizes.radius4),
-                        child: LinearProgressIndicator(
-                          value: percent,
-                          backgroundColor: const Color(0xFFE0E0E0),
-                          valueColor: const AlwaysStoppedAnimation<Color>(
-                            Color(0xFF0D47A1),
-                          ),
-                          minHeight: 8,
-                        ),
-                      ),
-                      SizedBox(height: AppSizes.paddingV16),
-                      const Divider(height: 1),
-                      SizedBox(height: AppSizes.paddingV16),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'TOTAL SISA',
-                                  style: AppStyles.caption.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: AppColors.textHint,
-                                    fontSize: AppSizes.font10,
-                                  ),
-                                ),
-                                SizedBox(height: AppSizes.paddingV4),
-                                Text(
-                                  AppHelpers.formatCurrencyIdr(totalRemaining),
-                                  style: AppStyles.bodyText.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: AppSizes.font16,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                'JATUH TEMPO',
-                                style: AppStyles.caption.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: AppColors.textHint,
-                                  fontSize: AppSizes.font10,
-                                ),
-                              ),
-                              SizedBox(height: AppSizes.paddingV4),
-                              Text(
-                                DateFormat(
-                                  'dd MMM yyyy',
-                                  'id_ID',
-                                ).format(debt.dueDate),
-                                style: TextStyle(
-                                  color: Color(0xFFD32F2F),
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: AppSizes.font14,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+        int firstUnpaidIndex = -1;
+        for (int i = 0; i < debt.totalMonths; i++) {
+          if (!debt.paidInstallmentMonths.contains(i)) {
+            firstUnpaidIndex = i;
+            break;
+          }
+        }
+
+        return AppCanvasBackground(
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              backgroundColor: Colors.transparent,
+              elevation: 0,
+              surfaceTintColor: Colors.transparent,
+              leading: IconButton(
+                icon: Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  color: AppColors.textPrimary,
+                  size: AppDimens.iconM,
                 ),
-                SizedBox(height: AppSizes.paddingV24),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Rincian Bulanan',
-                      style: AppStyles.heading2.copyWith(
-                        fontSize: AppSizes.font18,
+                onPressed: () => Navigator.pop(context),
+              ),
+              title: Text(
+                debt.title.isNotEmpty ? debt.title : debt.personName,
+                style: AppStyles.heading3,
+              ),
+              centerTitle: true,
+              actions: [
+                PopupMenuButton<String>(
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    color: AppColors.textPrimary,
+                  ),
+                  color: AppColors.surfaceElevated,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppDimens.radiusM),
+                    side: BorderSide(color: AppColors.hairline),
+                  ),
+                  onSelected: (value) {
+                    if (value == 'edit') {
+                      Navigator.push(
+                        context,
+                        AppMotion.route(AddDebtScreen(debt: debt)),
+                      );
+                    } else if (value == 'delete') {
+                      _showDeleteConfirmDialog(context, debt);
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    PopupMenuItem<String>(
+                      value: 'edit',
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.edit_outlined,
+                            color: AppColors.textSecondary,
+                            size: 18,
+                          ),
+                          const SizedBox(width: AppDimens.sm),
+                          Text('Edit Catatan', style: AppStyles.bodyText),
+                        ],
                       ),
                     ),
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: AppSizes.padding12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE3F2FD),
-                        borderRadius: BorderRadius.circular(100),
-                      ),
-                      child: Text(
-                        'Tahun ${debt.effectiveStartDate.year}',
-                        style: TextStyle(
-                          color: Color(0xFF0D47A1),
-                          fontWeight: FontWeight.bold,
-                          fontSize: AppSizes.font12,
-                        ),
+                    PopupMenuItem<String>(
+                      value: 'delete',
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.delete_outline_rounded,
+                            color: AppColors.negative,
+                            size: 18,
+                          ),
+                          const SizedBox(width: AppDimens.sm),
+                          Text(
+                            'Hapus Catatan',
+                            style: AppStyles.bodyText.copyWith(
+                              color: AppColors.negative,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                SizedBox(height: AppSizes.paddingV16),
-                GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 12,
-                    childAspectRatio: 0.73,
-                  ),
-                  itemCount: debt.totalMonths,
-                  itemBuilder: (context, index) {
-                    final startMonth = debt.effectiveStartDate.month; // 1-based
-                    final targetMonthIndex = (startMonth - 1 + index) % 12;
-                    final monthLabel = _months[targetMonthIndex];
-                    final targetYear =
-                        debt.effectiveStartDate.year +
-                        (startMonth - 1 + index) ~/ 12;
-                    final yearLabel = targetYear.toString();
-
-                    final isPaidMonth = debt.paidInstallmentMonths.contains(
-                      index,
-                    );
-
-                    // Find the first unpaid index from 0 to totalMonths - 1
-                    int firstUnpaidIndex = -1;
-                    for (int i = 0; i < debt.totalMonths; i++) {
-                      if (!debt.paidInstallmentMonths.contains(i)) {
-                        firstUnpaidIndex = i;
-                        break;
-                      }
-                    }
-
-                    if (isPaidMonth) {
-                      // Paid Month (LUNAS)
-                      return _buildMonthCard(
-                        monthLabel,
-                        yearLabel,
-                        debt.monthlyPayment,
-                        const Color(0xFFE8F5E9),
-                        const Color(0xFF2E7D32),
-                        Icons.check,
-                        'LUNAS',
-                        const Color(0xFF2E7D32),
-                        const Color(0xFFE8F5E9),
-                        onTap: () => _showToggleStatusDialog(
-                          context,
-                          debt,
-                          index,
-                          monthLabel,
-                          yearLabel,
-                          true,
-                        ),
-                      );
-                    } else if (index == firstUnpaidIndex) {
-                      // Current Due Month (BAYAR)
-                      return _buildMonthCard(
-                        monthLabel,
-                        yearLabel,
-                        debt.monthlyPayment,
-                        Colors.white,
-                        const Color(0xFF0D47A1),
-                        Icons.access_time,
-                        'BAYAR',
-                        Colors.white,
-                        const Color(0xFF0D47A1),
-                        border: Border.all(
-                          color: const Color(0xFF0D47A1),
-                          width: 1.5,
-                        ),
-                        onTap: () => _showToggleStatusDialog(
-                          context,
-                          debt,
-                          index,
-                          monthLabel,
-                          yearLabel,
-                          false,
-                        ),
-                      );
-                    } else {
-                      // Future Month (NANTI)
-                      return _buildMonthCard(
-                        monthLabel,
-                        yearLabel,
-                        debt.monthlyPayment,
-                        const Color(0xFFF5F5F5),
-                        Colors.grey[400]!,
-                        Icons.access_time,
-                        'NANTI',
-                        Colors.grey[700]!,
-                        const Color(0xFFE0E0E0),
-                        onTap: () => _showToggleStatusDialog(
-                          context,
-                          debt,
-                          index,
-                          monthLabel,
-                          yearLabel,
-                          false,
-                        ),
-                      );
-                    }
-                  },
-                ),
               ],
+            ),
+            body: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppDimens.screenHorizontal,
+                AppDimens.sm,
+                AppDimens.screenHorizontal,
+                AppDimens.xl * 2,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FintechCard(
+                    padding: const EdgeInsets.all(AppDimens.s20),
+                    gradient: AppColors.cardTonalGradient,
+                    borderColor: debt.isPaid
+                        ? AppColors.emeraldBorder
+                        : AppColors.hairlineStrong,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'PROGRESS PELUNASAN',
+                              style: AppStyles.caption.copyWith(
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 0.9,
+                              ),
+                            ),
+                            FintechStatusBadge(
+                              label: debt.isPaid
+                                  ? 'Lunas'
+                                  : '$progressPercent%',
+                              color: debt.isPaid
+                                  ? AppColors.positive
+                                  : AppColors.primary,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${debt.paidMonths} dari ${debt.totalMonths} bulan lunas · ${debt.personName}',
+                          style: AppStyles.bodyMedium,
+                        ),
+                        const SizedBox(height: AppDimens.s12),
+                        FintechProgressBar(
+                          progress: percent,
+                          color: debt.isPaid
+                              ? AppColors.positive
+                              : AppColors.primary,
+                          height: 8,
+                        ),
+                        const SizedBox(height: AppDimens.md),
+                        Divider(height: 1, color: AppColors.hairline),
+                        const SizedBox(height: AppDimens.s12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Cicilan: ${AppHelpers.formatCurrencyIdr(debt.monthlyPayment)} / bln',
+                                style: AppStyles.metaMono.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: AppDimens.sm),
+                            Text(
+                              'Tempo ${DateFormat('dd MMM yyyy', 'id_ID').format(debt.dueDate)}',
+                              style: AppStyles.caption.copyWith(
+                                color: debt.isPaid
+                                    ? AppColors.positive
+                                    : AppColors.negative,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppDimens.s12),
+                  FintechSummaryStrip(
+                    items: [
+                      FintechSummaryItem(
+                        label: 'Tagihan',
+                        value: AppHelpers.formatCurrencyIdr(debt.amount),
+                        icon: Icons.receipt_long_rounded,
+                        accentColor: AppColors.info,
+                      ),
+                      FintechSummaryItem(
+                        label: 'Terbayar',
+                        value: AppHelpers.formatCurrencyIdr(debt.paidAmount),
+                        icon: Icons.check_circle_outline_rounded,
+                        accentColor: AppColors.positive,
+                        valueColor: AppColors.positive,
+                      ),
+                      FintechSummaryItem(
+                        label: 'Sisa',
+                        value: AppHelpers.formatCurrencyIdr(totalRemaining),
+                        icon: Icons.hourglass_bottom_rounded,
+                        accentColor: totalRemaining > 0
+                            ? AppColors.negative
+                            : AppColors.positive,
+                        valueColor: totalRemaining > 0
+                            ? AppColors.negative
+                            : AppColors.positive,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppDimens.lg),
+                  FintechSectionHeader(
+                    title: 'Rincian Bulanan',
+                    trailing: FintechStatusBadge(
+                      label: 'Mulai ${debt.effectiveStartDate.year}',
+                      color: AppColors.info,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Ketuk bulan untuk mencatat atau memperbarui status pembayaran.',
+                    style: AppStyles.caption,
+                  ),
+                  const SizedBox(height: AppDimens.md),
+                  GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                          childAspectRatio: 0.78,
+                        ),
+                    itemCount: debt.totalMonths,
+                    itemBuilder: (context, index) {
+                      final startMonth = debt.effectiveStartDate.month;
+                      final targetMonthIndex = (startMonth - 1 + index) % 12;
+                      final monthLabel = _months[targetMonthIndex];
+                      final targetYear =
+                          debt.effectiveStartDate.year +
+                          (startMonth - 1 + index) ~/ 12;
+                      final yearLabel = targetYear.toString();
+
+                      final isPaidMonth = debt.paidInstallmentMonths.contains(
+                        index,
+                      );
+                      final isCurrentDue =
+                          !isPaidMonth && index == firstUnpaidIndex;
+
+                      return _buildMonthCard(
+                        title: monthLabel,
+                        year: yearLabel,
+                        amount: debt.monthlyPayment,
+                        isPaid: isPaidMonth,
+                        isCurrentDue: isCurrentDue,
+                        onTap: () => _showToggleStatusDialog(
+                          context,
+                          debt,
+                          index,
+                          monthLabel,
+                          yearLabel,
+                          isPaidMonth,
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -462,38 +468,38 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
     );
   }
 
-  Widget _buildMonthCard(
-    String title,
-    String year,
-    double amount,
-    Color bgColor,
-    Color accentColor,
-    IconData icon,
-    String badgeText,
-    Color badgeTextColor,
-    Color badgeBgColor, {
-    BoxBorder? border,
-    VoidCallback? onTap,
+  Widget _buildMonthCard({
+    required String title,
+    required String year,
+    required double amount,
+    required bool isPaid,
+    required bool isCurrentDue,
+    required VoidCallback onTap,
   }) {
-    return GestureDetector(
+    final Color accentColor = isPaid
+        ? AppColors.positive
+        : (isCurrentDue ? AppColors.info : AppColors.textMuted);
+    final Color bgColor = isPaid
+        ? AppColors.positive.withValues(alpha: 0.12)
+        : (isCurrentDue
+              ? AppColors.info.withValues(alpha: 0.12)
+              : AppColors.surfaceCard);
+    final Color borderColor = isPaid
+        ? AppColors.positive.withValues(alpha: 0.4)
+        : (isCurrentDue ? AppColors.info : AppColors.hairline);
+    final String badgeText = isPaid
+        ? 'LUNAS'
+        : (isCurrentDue ? 'BAYAR' : 'NANTI');
+
+    return InkWell(
       onTap: onTap,
+      borderRadius: BorderRadius.circular(AppDimens.radiusL),
       child: Container(
-        padding: EdgeInsets.symmetric(
-          vertical: AppSizes.paddingV8,
-          horizontal: AppSizes.padding4,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
         decoration: BoxDecoration(
           color: bgColor,
-          borderRadius: BorderRadius.circular(AppSizes.radius12),
-          border:
-              border ?? Border.all(color: Colors.grey.withValues(alpha: 0.1)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.01),
-              blurRadius: 5,
-              offset: const Offset(0, 2),
-            ),
-          ],
+          borderRadius: BorderRadius.circular(AppDimens.radiusL),
+          border: Border.all(color: borderColor, width: isCurrentDue ? 1.5 : 1),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -503,20 +509,21 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
               children: [
                 Text(
                   title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: AppSizes.font12,
+                  style: AppStyles.caption.copyWith(
+                    fontWeight: FontWeight.w600,
                     color: AppColors.textPrimary,
+                    fontSize: 11.5,
                   ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 1),
                 Text(
                   year,
-                  style: TextStyle(
-                    fontSize: 9,
-                    color: Colors.grey[500],
-                    fontWeight: FontWeight.w500,
+                  style: AppStyles.metaMono.copyWith(
+                    fontSize: 10,
+                    color: AppColors.textMuted,
                   ),
                 ),
               ],
@@ -524,10 +531,14 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: badgeBgColor.withValues(alpha: 0.15),
+                color: accentColor.withValues(alpha: 0.18),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, color: accentColor, size: 16),
+              child: Icon(
+                isPaid ? Icons.check_rounded : Icons.schedule_rounded,
+                color: accentColor,
+                size: 16,
+              ),
             ),
             Column(
               children: [
@@ -535,30 +546,29 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     AppHelpers.formatCurrencyIdr(amount),
-                    style: TextStyle(
-                      fontSize: AppSizes.font10,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.grey[600],
+                    style: AppStyles.metaMono.copyWith(
+                      fontSize: 10.5,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ),
-                SizedBox(height: AppSizes.paddingV4),
+                const SizedBox(height: 4),
                 Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: AppSizes.paddingV4,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
                   ),
                   decoration: BoxDecoration(
-                    color: badgeBgColor,
-                    borderRadius: BorderRadius.circular(AppSizes.radius4),
+                    color: isCurrentDue
+                        ? AppColors.info
+                        : accentColor.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(AppDimens.radiusPill),
                   ),
                   child: Text(
                     badgeText,
-                    style: TextStyle(
-                      color: badgeTextColor,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 8,
-                      letterSpacing: 0.5,
+                    style: AppStyles.badgeText.copyWith(
+                      fontSize: 9,
+                      color: isCurrentDue ? Colors.white : accentColor,
                     ),
                   ),
                 ),

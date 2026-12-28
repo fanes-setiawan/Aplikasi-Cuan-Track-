@@ -4,9 +4,22 @@ class AppAssets {
   static const String pathImages = 'assets/images';
   static const String pathIcons = 'assets/icons';
   static const String pathLogo = 'assets/logo';
+  static const String pathBrand = 'assets/brand';
 
   static const String logoApp = '$pathLogo/logo_app.png';
   static const String logoText = '$pathLogo/logo_text.png';
+  static const String brandSymbolColorSvg =
+      '$pathBrand/cuan_flow_symbol_color.svg';
+  static const String brandSymbolWhiteSvg =
+      '$pathBrand/cuan_flow_symbol_white.svg';
+  static const String brandSymbolDarkSvg =
+      '$pathBrand/cuan_flow_symbol_dark.svg';
+  static const String brandWordmarkLightSvg =
+      '$pathBrand/cuan_flow_wordmark_light.svg';
+  static const String brandWordmarkDarkSvg =
+      '$pathBrand/cuan_flow_wordmark_dark.svg';
+  static const String brandSymbolColorPng =
+      '$pathBrand/cuan_flow_symbol_color.png';
   static const String onboarding1 = '$pathImages/onboarding_1.png';
   static const String onboarding2 = '$pathImages/onboarding_2.png';
   static const String onboarding3 = '$pathImages/onboarding_3.png';

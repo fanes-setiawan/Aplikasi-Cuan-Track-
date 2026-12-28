@@ -17,6 +17,9 @@ class CustomTextField extends StatefulWidget {
   final Color? labelColor;
   final Color? hintColor;
   final Color? borderColor;
+  final bool readOnly;
+  final ValueChanged<String>? onChanged;
+  final String? helperText;
 
   const CustomTextField({
     super.key,
@@ -33,6 +36,9 @@ class CustomTextField extends StatefulWidget {
     this.labelColor,
     this.hintColor,
     this.borderColor,
+    this.readOnly = false,
+    this.onChanged,
+    this.helperText,
   });
 
   @override
@@ -49,29 +55,40 @@ class _CustomTextFieldState extends State<CustomTextField> {
       children: [
         Text(
           widget.label,
-          style: AppStyles.bodyText.copyWith(
-            fontWeight: FontWeight.w600,
+          style: AppStyles.caption.copyWith(
+            fontWeight: FontWeight.w500,
             fontSize: 13,
-            color: widget.labelColor,
+            color: widget.labelColor ?? AppColors.textSecondary,
           ),
         ),
         const SizedBox(height: AppDimens.sm),
         TextFormField(
           controller: widget.controller,
           obscureText: widget.isPassword ? _obscureText : false,
+          readOnly: widget.readOnly,
+          onChanged: widget.onChanged,
           validator: widget.validator,
           keyboardType: widget.keyboardType,
-          style: AppStyles.bodyText.copyWith(color: widget.textColor),
+          style: AppStyles.bodyText.copyWith(
+            color: widget.readOnly
+                ? AppColors.textSecondary
+                : (widget.textColor ?? AppColors.textPrimary),
+          ),
           decoration: InputDecoration(
             hintText: widget.hintText,
+            helperText: widget.helperText,
+            helperStyle: AppStyles.caption.copyWith(
+              color: AppColors.textMuted,
+              fontSize: 11.5,
+            ),
             hintStyle: AppStyles.bodyTextSecondary.copyWith(
-              color: widget.hintColor ?? AppColors.textHint,
+              color: widget.hintColor ?? AppColors.textMuted,
             ),
             prefixIcon: widget.prefixIcon != null
                 ? Icon(
                     widget.prefixIcon,
-                    color: AppColors.textSecondary,
-                    size: 20,
+                    color: AppColors.textMuted,
+                    size: AppDimens.iconM,
                   )
                 : null,
             prefix: widget.prefix,
@@ -81,8 +98,8 @@ class _CustomTextFieldState extends State<CustomTextField> {
                       _obscureText
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined,
-                      color: AppColors.textSecondary,
-                      size: 20,
+                      color: AppColors.textMuted,
+                      size: AppDimens.iconM,
                     ),
                     onPressed: () {
                       setState(() {
@@ -92,10 +109,10 @@ class _CustomTextFieldState extends State<CustomTextField> {
                   )
                 : null,
             filled: true,
-            fillColor: widget.fillColor ?? Colors.white,
+            fillColor: widget.fillColor ?? AppColors.surfaceRaised,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: AppDimens.md,
-              vertical: AppDimens.md,
+              vertical: AppDimens.s12,
             ),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppDimens.radiusM),
@@ -103,18 +120,18 @@ class _CustomTextFieldState extends State<CustomTextField> {
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppDimens.radiusM),
-              borderSide: BorderSide(color: widget.borderColor ?? AppColors.divider, width: 1.5),
+              borderSide: BorderSide(
+                color: widget.borderColor ?? AppColors.hairline,
+                width: 1,
+              ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppDimens.radiusM),
-              borderSide: BorderSide(
-                color: AppColors.primary,
-                width: 1.5,
-              ),
+              borderSide: BorderSide(color: AppColors.primary, width: 1),
             ),
             errorBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppDimens.radiusM),
-              borderSide: const BorderSide(color: AppColors.error, width: 1.5),
+              borderSide: BorderSide(color: AppColors.error, width: 1),
             ),
           ),
         ),

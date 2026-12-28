@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../../../core/services/encryption_service.dart';
 
 class TransactionEntity extends Equatable {
   final String id;
@@ -40,33 +41,35 @@ class TransactionEntity extends Equatable {
   ];
 
   factory TransactionEntity.fromMap(Map<String, dynamic> map, String id) {
+    final enc = EncryptionService.instance;
     return TransactionEntity(
       id: id,
       userId: map['userId'] ?? '',
-      title: map['title'] ?? '',
-      amount: (map['amount'] ?? 0).toDouble(),
+      title: enc.decryptString(map['title']) ?? '',
+      amount: enc.decryptDouble(map['amount']),
       type: map['type'] ?? 'expense',
       categoryId: map['categoryId'] ?? '',
-      categoryName: map['categoryName'],
+      categoryName: enc.decryptString(map['categoryName']),
       paymentMethodId: map['paymentMethodId'],
       date: map['date'] != null
           ? (map['date'] as dynamic).toDate()
           : DateTime.now(),
-      notes: map['notes'],
+      notes: enc.decryptString(map['notes']),
     );
   }
 
   Map<String, dynamic> toMap() {
+    final enc = EncryptionService.instance;
     return {
       'userId': userId,
-      'title': title,
-      'amount': amount,
+      'title': enc.encryptString(title),
+      'amount': enc.encryptNum(amount),
       'type': type,
       'categoryId': categoryId,
-      'categoryName': categoryName,
+      'categoryName': enc.encryptString(categoryName),
       'paymentMethodId': paymentMethodId,
       'date': date,
-      'notes': notes,
+      'notes': enc.encryptString(notes),
     };
   }
 }

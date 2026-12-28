@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../../core/services/encryption_service.dart';
 
 class SavingsHistoryEntity {
   final String id;
@@ -16,20 +17,22 @@ class SavingsHistoryEntity {
   });
 
   factory SavingsHistoryEntity.fromMap(Map<String, dynamic> map, String id) {
+    final enc = EncryptionService.instance;
     return SavingsHistoryEntity(
       id: id,
       goalId: map['goalId'] ?? '',
-      goalTitle: map['goalTitle'] ?? '',
-      amount: (map['amount'] ?? 0).toDouble(),
+      goalTitle: enc.decryptString(map['goalTitle']) ?? '',
+      amount: enc.decryptDouble(map['amount']),
       date: (map['date'] as Timestamp).toDate(),
     );
   }
 
   Map<String, dynamic> toMap() {
+    final enc = EncryptionService.instance;
     return {
       'goalId': goalId,
-      'goalTitle': goalTitle,
-      'amount': amount,
+      'goalTitle': enc.encryptString(goalTitle),
+      'amount': enc.encryptNum(amount),
       'date': Timestamp.fromDate(date),
     };
   }

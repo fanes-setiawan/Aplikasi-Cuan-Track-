@@ -11,6 +11,8 @@ class CustomButton extends StatelessWidget {
   final Color? backgroundColor;
   final Color? textColor;
   final Gradient? gradient;
+  final bool usePill;
+  final double? height;
 
   const CustomButton({
     super.key,
@@ -21,75 +23,94 @@ class CustomButton extends StatelessWidget {
     this.backgroundColor,
     this.textColor,
     this.gradient,
+    this.usePill = false,
+    this.height,
   });
 
   @override
   Widget build(BuildContext context) {
+    final bg = isOutlined
+        ? (backgroundColor ?? AppColors.surfaceRaised)
+        : (backgroundColor ?? AppColors.primary);
+    final fg =
+        textColor ?? (isOutlined ? AppColors.textPrimary : AppColors.onPrimary);
+    final radius = usePill ? AppDimens.radiusPill : AppDimens.radiusM;
+    final resolvedHeight = height ?? AppDimens.buttonHeightM;
+
+    if (!isOutlined && gradient != null) {
+      return SizedBox(
+        width: double.infinity,
+        height: resolvedHeight,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: gradient,
+            borderRadius: BorderRadius.circular(radius),
+          ),
+          child: ElevatedButton(
+            onPressed: onPressed,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              foregroundColor: fg,
+              padding: const EdgeInsets.symmetric(horizontal: AppDimens.s20),
+              elevation: 0,
+              shadowColor: Colors.transparent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(radius),
+              ),
+            ),
+            child: _buildContent(fg),
+          ),
+        ),
+      );
+    }
+
     return SizedBox(
       width: double.infinity,
-      height: AppDimens.buttonHeightM,
+      height: resolvedHeight,
       child: isOutlined
           ? OutlinedButton(
               onPressed: onPressed,
               style: OutlinedButton.styleFrom(
-                side: BorderSide(color: backgroundColor ?? AppColors.divider),
+                backgroundColor: bg,
+                foregroundColor: fg,
+                side: BorderSide(color: AppColors.hairline, width: 1),
+                padding: const EdgeInsets.symmetric(horizontal: AppDimens.s20),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppDimens.radiusM),
+                  borderRadius: BorderRadius.circular(radius),
+                ),
+                elevation: 0,
+              ),
+              child: _buildContent(fg),
+            )
+          : ElevatedButton(
+              onPressed: onPressed,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: bg,
+                foregroundColor: fg,
+                padding: const EdgeInsets.symmetric(horizontal: AppDimens.s20),
+                elevation: 0,
+                shadowColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(radius),
                 ),
               ),
-              child: _buildContent(),
-            )
-          : (gradient != null
-              ? DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: gradient,
-                    borderRadius: BorderRadius.circular(AppDimens.radiusM),
-                    boxShadow: [
-                      BoxShadow(
-                        color: (backgroundColor ?? const Color(0xFF10b981)).withValues(alpha: 0.25),
-                        blurRadius: 15,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: ElevatedButton(
-                    onPressed: onPressed,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.transparent,
-                      shadowColor: Colors.transparent,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppDimens.radiusM),
-                      ),
-                    ),
-                    child: _buildContent(),
-                  ),
-                )
-              : ElevatedButton(
-                  onPressed: onPressed,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: backgroundColor ?? AppColors.primary,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppDimens.radiusM),
-                    ),
-                  ),
-                  child: _buildContent(),
-                )),
+              child: _buildContent(fg),
+            ),
     );
   }
 
-  Widget _buildContent() {
+  Widget _buildContent(Color resolvedTextColor) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
         if (icon != null) ...[icon!, const SizedBox(width: AppDimens.sm)],
-        Text(
-          text,
-          style: AppStyles.buttonText.copyWith(
-            color:
-                textColor ??
-                (isOutlined ? AppColors.textPrimary : Colors.white),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppStyles.buttonText.copyWith(color: resolvedTextColor),
           ),
         ),
       ],

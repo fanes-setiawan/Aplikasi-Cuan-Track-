@@ -168,14 +168,19 @@ class _Scene1ReceiptAnimState extends State<Scene1ReceiptAnim>
                                       mainAxisAlignment:
                                           MainAxisAlignment.spaceBetween,
                                       children: [
-                                        const Text(
-                                          'Pantau Harian',
-                                          style: TextStyle(
-                                            color: Colors.white,
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w900,
+                                        const Expanded(
+                                          child: Text(
+                                            'Pantau Harian',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w900,
+                                            ),
                                           ),
                                         ),
+                                        const SizedBox(width: 4),
                                         Container(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 8,
@@ -213,21 +218,31 @@ class _Scene1ReceiptAnimState extends State<Scene1ReceiptAnim>
                                       mainAxisAlignment:
                                           MainAxisAlignment.spaceBetween,
                                       children: const [
-                                        Text(
-                                          'Total Hari Ini',
-                                          style: TextStyle(
-                                            color: Color(0xFF94a3b8),
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
+                                        Expanded(
+                                          child: Text(
+                                            'Total Hari Ini',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: Color(0xFF94a3b8),
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.bold,
+                                            ),
                                           ),
                                         ),
-                                        Text(
-                                          'Rp 63.000',
-                                          style: TextStyle(
-                                            color: Color(0xFF34d399),
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w900,
-                                            fontFamily: 'monospace',
+                                        SizedBox(width: 4),
+                                        Flexible(
+                                          child: Text(
+                                            'Rp 63.000',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            textAlign: TextAlign.end,
+                                            style: TextStyle(
+                                              color: Color(0xFF34d399),
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w900,
+                                              fontFamily: 'monospace',
+                                            ),
                                           ),
                                         ),
                                       ],
@@ -368,20 +383,30 @@ class _Scene1ReceiptAnimState extends State<Scene1ReceiptAnim>
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            color: Color(0xFFcbd5e1),
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Color(0xFFcbd5e1),
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
           ),
         ),
-        Text(
-          amount,
-          style: const TextStyle(
-            color: Color(0xFF6ee7b7),
-            fontSize: 10,
-            fontFamily: 'monospace',
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            amount,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: const TextStyle(
+              color: Color(0xFF6ee7b7),
+              fontSize: 10,
+              fontFamily: 'monospace',
+            ),
           ),
         ),
       ],

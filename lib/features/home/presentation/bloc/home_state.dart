@@ -18,6 +18,9 @@ class HomeLoaded extends HomeState {
   final double monthlyExpenses;
   final List<TransactionEntity> recentTransactions;
   final Map<String, double> expenseChartData;
+  final double? balanceChangePercent;
+  final bool hasPreviousMonthData;
+  final List<double> balanceSparklinePoints;
 
   const HomeLoaded({
     required this.totalBalance,
@@ -25,7 +28,12 @@ class HomeLoaded extends HomeState {
     required this.monthlyExpenses,
     required this.recentTransactions,
     required this.expenseChartData,
+    this.balanceChangePercent,
+    this.hasPreviousMonthData = false,
+    this.balanceSparklinePoints = const [],
   });
+
+  double get monthlyNetCashflow => monthlyIncome - monthlyExpenses;
 
   @override
   List<Object?> get props => [
@@ -34,6 +42,9 @@ class HomeLoaded extends HomeState {
     monthlyExpenses,
     recentTransactions,
     expenseChartData,
+    balanceChangePercent,
+    hasPreviousMonthData,
+    balanceSparklinePoints,
   ];
 }
 

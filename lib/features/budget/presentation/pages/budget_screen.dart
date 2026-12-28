@@ -1,44 +1,59 @@
 // ignore_for_file: use_build_context_synchronously
 
-import 'package:cuan_track/core/utils/app_sizes.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
+
+import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
+import '../../../../core/theme/app_styles.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/app_shimmer.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/fintech_components.dart';
+import '../../../../injection_container.dart' as di;
+import '../../domain/entities/budget_entity.dart';
 import '../bloc/budget_bloc.dart';
 import '../bloc/budget_event.dart';
 import '../bloc/budget_state.dart';
-import '../../../../core/theme/app_styles.dart';
-import '../../../../core/constants/app_dimens.dart';
-import 'package:cuan_track/features/onboarding/presentation/widgets/animations/scene_2_budget_anim.dart';
-import '../../domain/entities/budget_entity.dart';
+import '../bloc/edit_budget_bloc.dart';
 import 'add_budget_screen.dart';
 import 'edit_budget_screen.dart';
-import '../bloc/edit_budget_bloc.dart';
-import '../../../../core/widgets/app_shimmer.dart';
-import '../../../../core/widgets/empty_state.dart';
-import '../../../../injection_container.dart' as di;
 
 class BudgetScreen extends StatefulWidget {
-  const BudgetScreen({super.key});
+  final bool autoLoad;
+
+  const BudgetScreen({super.key, this.autoLoad = true});
 
   @override
   State<BudgetScreen> createState() => _BudgetScreenState();
 }
 
 class _BudgetScreenState extends State<BudgetScreen> {
+  String _userId = '';
+
   @override
   void initState() {
     super.initState();
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      context.read<BudgetBloc>().add(LoadBudgets(user.uid));
+    if (widget.autoLoad) {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        _userId = user.uid;
+        context.read<BudgetBloc>().add(LoadBudgets(_userId));
+      }
     }
+  }
+
+  Future<void> _onRefresh() async {
+    if (_userId.isEmpty) return;
+    context.read<BudgetBloc>().add(LoadBudgets(_userId));
   }
 
   String _formatCurrency(double amount) {
     return NumberFormat.currency(
-      locale: 'id',
+      locale: 'id_ID',
       symbol: 'Rp ',
       decimalDigits: 0,
     ).format(amount);
@@ -46,455 +61,526 @@ class _BudgetScreenState extends State<BudgetScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF020617),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF020617),
-        elevation: 0,
-        centerTitle: false,
-        title: Text(
-          'Manajemen Anggaran',
-          style: AppStyles.heading2.copyWith(color: Colors.white),
-        ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.more_vert, color: Colors.white),
-            onPressed: () => _showOptionsMenu(context),
-          ),
-        ],
-      ),
-      body: BlocBuilder<BudgetBloc, BudgetState>(
-        builder: (context, state) {
-          if (state is BudgetLoading) {
-            return _buildBudgetShimmer();
-          }
-
-          if (state is BudgetError) {
-            return Center(child: Text('Error: ${state.message}'));
-          }
-
-          if (state is BudgetLoaded) {
-            final double totalProgress = state.totalBudget > 0
-                ? state.totalSpent / state.totalBudget
-                : 0.0;
-            final int totalPercent = (totalProgress * 100).toInt();
-
-            return SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(AppDimens.md),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (context) => const AddBudgetScreen(),
-                            ),
-                          );
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF10B981),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              AppDimens.radiusM,
-                            ),
-                          ),
-                          elevation: 4,
-                          shadowColor: const Color(
-                            0xFF10B981,
-                          ).withValues(alpha: 0.3),
+    Theme.of(context);
+    return AppCanvasBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          centerTitle: false,
+          title: Text('Anggaran', style: AppStyles.heading2),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: AppDimens.md),
+              child: Center(
+                child: AppInteractiveScale(
+                  enableHaptics: true,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      AppMotion.route(const AddBudgetScreen()),
+                    );
+                  },
+                  child: Tooltip(
+                    message: 'Tambah Anggaran',
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: AppColors.isLight
+                            ? AppColors.emeraldMuted
+                            : AppColors.emeraldTint,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.emeraldBorder,
+                          width: 1,
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.add, color: Colors.white),
-                            SizedBox(width: AppSizes.padding8),
-                            Text(
-                              'Buat Anggaran Baru',
-                              style: AppStyles.bodyText.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
+                      ),
+                      child: Icon(
+                        Icons.add_rounded,
+                        color: AppColors.primary,
+                        size: 21,
                       ),
                     ),
                   ),
-
-                  Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: AppDimens.md,
-                      vertical: AppSizes.paddingV8,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'TOTAL ANGGARAN',
-                              style: AppStyles.caption.copyWith(
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.1,
-                                color: const Color(0xFF94A3B8),
-                              ),
-                            ),
-                            SizedBox(height: AppSizes.paddingV4),
-                            Text(
-                              _formatCurrency(state.totalBudget),
-                              style: AppStyles.heading2.copyWith(
-                                fontSize: AppSizes.font24,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              'TERPAKAI',
-                              style: AppStyles.caption.copyWith(
-                                fontWeight: FontWeight.bold,
-                                letterSpacing: 1.1,
-                                color: const Color(0xFF94A3B8),
-                              ),
-                            ),
-                            SizedBox(height: AppSizes.paddingV4),
-                            Text(
-                              '$totalPercent%',
-                              style: AppStyles.heading2.copyWith(
-                                fontSize: AppSizes.font24,
-                                color: totalPercent >= 90
-                                    ? const Color(0xFFF87171)
-                                    : (totalPercent >= 80
-                                          ? const Color(0xFFFB923C)
-                                          : const Color(0xFF34D399)),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: AppDimens.lg),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppDimens.md,
-                    ),
-                    child: Text(
-                      'ANGGARAN AKTIF',
-                      style: AppStyles.caption.copyWith(
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: 1.2,
-                        color: const Color(0xFF94A3B8),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: AppDimens.md),
-
-                  if (state.budgets.isEmpty)
-                    const EmptyState(
-                      title: 'Belum Ada Anggaran',
-                      subtitle:
-                          'Mulai buat anggaran untuk mengatur pengeluaran Anda dengan lebih baik.',
-                      customAnimation: Scene2BudgetAnim(),
-                    )
-                  else
-                    ...state.budgets.map((budget) {
-                      final spent = state.spentAmounts[budget.id] ?? 0.0;
-                      double progress = budget.amount > 0
-                          ? spent / budget.amount
-                          : 0.0;
-                      if (progress > 1.0) progress = 1.0;
-                      final percent = (progress * 100).toInt();
-
-                      return _buildBudgetItem(
-                        title: budget.categoryName,
-                        spent: _formatCurrency(spent),
-                        total: _formatCurrency(budget.amount),
-                        progress: progress,
-                        percent: '$percent%',
-                        icon: _getIconForCategory(budget.categoryName),
-                        iconBgColor: _getBgColorForCategory(
-                          budget.categoryName,
-                        ),
-                        iconColor: _getColorForCategory(budget.categoryName),
-                        progressColor: progress >= 0.9
-                            ? const Color(0xFFF87171)
-                            : (progress >= 0.8
-                                  ? const Color(0xFFFB923C)
-                                  : const Color(0xFF34D399)),
-                        budget: budget,
-                      );
-                    }),
-
-                  const SizedBox(height: AppDimens.xl),
-                ],
-              ),
-            );
-          }
-
-          return const SizedBox.shrink();
-        },
-      ),
-    );
-  }
-
-  void _showOptionsMenu(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) {
-        return Container(
-          decoration: BoxDecoration(
-            color: const Color(0xFF020617),
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(AppSizes.radius32),
-            ),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(height: AppSizes.paddingV12),
-              Container(
-                width: 40,
-                height: AppSizes.paddingV4,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1E293B),
-                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              SizedBox(height: AppSizes.paddingV12),
-              _buildMenuItem(
-                icon: Icons.sort,
-                title: 'Urutkan Anggaran',
-                onTap: () => Navigator.pop(context),
-              ),
-              const Divider(height: 1, indent: 64, color: Color(0xFF1E293B)),
-              _buildMenuItem(
-                icon: Icons.restart_alt,
-                title: 'Atur Ulang Semua',
-                onTap: () => Navigator.pop(context),
-              ),
-              const Divider(height: 1, indent: 64, color: Color(0xFF1E293B)),
-              _buildMenuItem(
-                icon: Icons.edit_note,
-                title: 'Edit Kategori',
-                onTap: () => Navigator.pop(context),
-              ),
-              const Divider(height: 1, indent: 64, color: Color(0xFF1E293B)),
-              _buildMenuItem(
-                icon: Icons.archive_outlined,
-                title: 'Tampilkan Anggaran Terarsip',
-                onTap: () => Navigator.pop(context),
-              ),
-              SizedBox(height: AppSizes.paddingV32),
-            ],
-          ),
-        );
-      },
+            ),
+          ],
+        ),
+        body: BlocBuilder<BudgetBloc, BudgetState>(
+          builder: (context, state) {
+            if (state is BudgetLoading || state is BudgetInitial) {
+              return _buildBudgetShimmer();
+            }
+
+            if (state is BudgetError) {
+              return Center(
+                child: EmptyState(
+                  title: 'Gagal memuat anggaran',
+                  subtitle: state.message,
+                  actionLabel: 'Coba lagi',
+                  onAction: _onRefresh,
+                ),
+              );
+            }
+
+            if (state is BudgetLoaded) {
+              final double rawRatio = state.totalBudget > 0
+                  ? state.totalSpent / state.totalBudget
+                  : 0.0;
+              final int totalPercent = (rawRatio * 100).round();
+              final double remaining = state.totalBudget - state.totalSpent;
+              final bool isOverTotal = remaining < 0;
+              final Color statusColor = isOverTotal || totalPercent >= 90
+                  ? AppColors.negative
+                  : (totalPercent >= 80
+                        ? AppColors.warning
+                        : AppColors.primary);
+              final String statusLabel = isOverTotal
+                  ? 'Melebihi batas'
+                  : (totalPercent >= 80 ? 'Mendekati batas' : 'Aman');
+
+              return RefreshIndicator(
+                color: AppColors.primary,
+                backgroundColor: AppColors.surfaceCard,
+                onRefresh: _onRefresh,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimens.screenHorizontal,
+                    AppDimens.sm,
+                    AppDimens.screenHorizontal,
+                    AppDimens.xl * 2,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (state.budgets.isNotEmpty) ...[
+                        _buildHeroOverviewCard(
+                          state: state,
+                          rawRatio: rawRatio,
+                          totalPercent: totalPercent,
+                          remaining: remaining,
+                          statusColor: statusColor,
+                          statusLabel: statusLabel,
+                        ),
+                        const SizedBox(height: AppDimens.md),
+                        FintechSummaryStrip(
+                          items: [
+                            FintechSummaryItem(
+                              label: 'Anggaran',
+                              value: _formatCurrency(state.totalBudget),
+                              icon: Icons.account_balance_wallet_outlined,
+                              accentColor: AppColors.primary,
+                            ),
+                            FintechSummaryItem(
+                              label: 'Terpakai',
+                              value: _formatCurrency(state.totalSpent),
+                              icon: Icons.arrow_downward_rounded,
+                              accentColor: statusColor,
+                              valueColor: statusColor,
+                            ),
+                            FintechSummaryItem(
+                              label: isOverTotal ? 'Melebihi' : 'Sisa',
+                              value: _formatCurrency(remaining.abs()),
+                              icon: isOverTotal
+                                  ? Icons.warning_amber_rounded
+                                  : Icons.savings_outlined,
+                              accentColor: isOverTotal
+                                  ? AppColors.negative
+                                  : AppColors.info,
+                              valueColor: isOverTotal
+                                  ? AppColors.negative
+                                  : AppColors.textPrimary,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppDimens.lg),
+                      ],
+                      FintechSectionHeader(
+                        title: 'Kategori Anggaran',
+                        actionLabel: state.budgets.isNotEmpty ? 'Tambah' : null,
+                        onActionTap: state.budgets.isNotEmpty
+                            ? () {
+                                Navigator.push(
+                                  context,
+                                  AppMotion.route(const AddBudgetScreen()),
+                                );
+                              }
+                            : null,
+                      ),
+                      const SizedBox(height: AppDimens.s12),
+                      if (state.budgets.isEmpty)
+                        Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSection,
+                            borderRadius: BorderRadius.circular(
+                              AppDimens.radiusXL,
+                            ),
+                          ),
+                          child: EmptyState(
+                            title: 'Belum ada anggaran',
+                            subtitle:
+                                'Buat batas anggaran untuk memantau pengeluaran per kategori secara real-time.',
+                            actionLabel: 'Buat Anggaran Baru',
+                            onAction: () {
+                              Navigator.push(
+                                context,
+                                AppMotion.route(const AddBudgetScreen()),
+                              );
+                            },
+                          ),
+                        )
+                      else ...[
+                        Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSection,
+                            borderRadius: BorderRadius.circular(
+                              AppDimens.radiusXL,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              AppDimens.radiusXL,
+                            ),
+                            child: Column(
+                              children: state.budgets.asMap().entries.map((
+                                entry,
+                              ) {
+                                final idx = entry.key;
+                                final budget = entry.value;
+                                final isLast = idx == state.budgets.length - 1;
+                                final spent =
+                                    state.spentAmounts[budget.id] ?? 0.0;
+                                final rawProgress = budget.amount > 0
+                                    ? spent / budget.amount
+                                    : 0.0;
+                                final int percent = (rawProgress * 100).round();
+                                final bool isExceeded =
+                                    budget.amount > 0 && spent > budget.amount;
+                                final bool isWarning =
+                                    !isExceeded && percent >= 80;
+                                final Color progressColor = isExceeded
+                                    ? AppColors.negative
+                                    : (isWarning
+                                          ? AppColors.warning
+                                          : AppColors.primary);
+                                final String badgeText = isExceeded
+                                    ? 'Melebihi batas'
+                                    : (isWarning ? 'Mendekati batas' : 'Aman');
+
+                                return Column(
+                                  children: [
+                                    _buildBudgetItem(
+                                      budget: budget,
+                                      spent: spent,
+                                      rawProgress: rawProgress,
+                                      percent: percent,
+                                      progressColor: progressColor,
+                                      statusText: badgeText,
+                                    ),
+                                    if (!isLast)
+                                      const FintechHairlineDivider(indent: 68),
+                                  ],
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppDimens.md),
+                        _buildInsightBanner(remaining: remaining),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
     );
   }
 
-  Widget _buildMenuItem({
-    required IconData icon,
-    required String title,
-    required VoidCallback onTap,
+  Widget _buildHeroOverviewCard({
+    required BudgetLoaded state,
+    required double rawRatio,
+    required int totalPercent,
+    required double remaining,
+    required Color statusColor,
+    required String statusLabel,
   }) {
-    return ListTile(
-      onTap: onTap,
-      contentPadding: EdgeInsets.symmetric(
-        horizontal: AppSizes.padding24,
-        vertical: AppSizes.paddingV8,
-      ),
-      leading: Icon(icon, color: const Color(0xFF34D399), size: 28),
-      title: Text(
-        title,
-        style: AppStyles.bodyText.copyWith(
-          color: Colors.white,
-          fontWeight: FontWeight.bold,
-        ),
+    final isOver = remaining < 0;
+    return FintechHeroCard(
+      padding: const EdgeInsets.all(AppDimens.s20),
+      gradient: AppColors.isLight
+          ? AppColors.heroBalanceGradient
+          : AppColors.cardTonalGradient,
+      child: Row(
+        children: [
+          FintechCircularGauge(
+            progress: rawRatio.clamp(0.0, 1.0),
+            centerLabel: '$totalPercent%',
+            activeColor: statusColor,
+            size: 104,
+            strokeWidth: 10,
+          ),
+          const SizedBox(width: AppDimens.s20),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FintechStatusBadge(label: statusLabel, color: statusColor),
+                const SizedBox(height: AppDimens.sm),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    _formatCurrency(state.totalSpent),
+                    style: AppStyles.figureLarge.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'dari ${_formatCurrency(state.totalBudget)} bulan ini',
+                  style: AppStyles.caption.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  isOver
+                      ? 'Melebihi ${_formatCurrency(remaining.abs())}'
+                      : 'Sisa ${_formatCurrency(remaining)}',
+                  style: AppStyles.metaMono.copyWith(
+                    fontSize: 11.5,
+                    color: isOver ? AppColors.negative : AppColors.positive,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildBudgetItem({
-    required String title,
-    required String spent,
-    required String total,
-    required double progress,
-    required String percent,
-    required IconData icon,
-    required Color iconBgColor,
-    required Color iconColor,
-    required Color progressColor,
     required BudgetEntity budget,
-    Color? highlightColor,
+    required double spent,
+    required double rawProgress,
+    required int percent,
+    required Color progressColor,
+    required String statusText,
   }) {
-    return Container(
-      margin: EdgeInsets.symmetric(
-        horizontal: AppDimens.md,
-        vertical: AppSizes.paddingV8,
-      ),
-      padding: const EdgeInsets.all(AppDimens.md),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(AppDimens.radiusL),
-        border: Border.all(color: const Color(0xFF1E293B)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
+    final catColor = _getColorForCategory(budget.categoryName);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _openEditBudget(budget),
+        child: Padding(
+          padding: const EdgeInsets.all(AppDimens.md),
+          child: Column(
             children: [
-              Container(
-                padding: EdgeInsets.all(AppSizes.padding12),
-                decoration: BoxDecoration(
-                  color: iconBgColor,
-                  borderRadius: BorderRadius.circular(AppDimens.radiusM),
-                ),
-                child: Icon(icon, color: iconColor, size: 24),
-              ),
-              SizedBox(width: AppSizes.padding16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: AppStyles.bodyText.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    SizedBox(height: AppSizes.paddingV4),
-                    Text(
-                      '$spent / $total',
-                      style: AppStyles.caption.copyWith(
-                        color: const Color(0xFF94A3B8),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppSizes.padding8,
-                  vertical: AppSizes.paddingV4,
-                ),
-                decoration: BoxDecoration(
-                  color: highlightColor ?? const Color(0xFF022C22),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  percent,
-                  style: AppStyles.caption.copyWith(
-                    color: progress >= 0.9
-                        ? const Color(0xFFF87171)
-                        : (progress >= 0.8
-                              ? const Color(0xFFFB923C)
-                              : const Color(0xFF34D399)),
-                    fontWeight: FontWeight.bold,
+              Row(
+                children: [
+                  FintechIconBadge(
+                    icon: _getIconForCategory(budget.categoryName),
+                    color: catColor,
+                    size: 42,
+                    iconSize: 20,
+                    isCircle: true,
                   ),
-                ),
-              ),
-              SizedBox(width: AppSizes.padding8),
-              PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert, color: Color(0xFF94A3B8)),
-                color: const Color(0xFF1E293B),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppDimens.radiusM),
-                ),
-                onSelected: (value) {
-                  if (value == 'edit') {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => BlocProvider(
-                          create: (_) => di.sl<EditBudgetBloc>(),
-                          child: EditBudgetScreen(budget: budget),
-                        ),
-                      ),
-                    ).then((_) {
-                      context.read<BudgetBloc>().add(
-                        LoadBudgets(budget.userId),
-                      );
-                    });
-                  } else if (value == 'delete') {
-                    _showDeleteConfirmationDialog(context, budget);
-                  }
-                },
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: 'edit',
-                    child: Row(
+                  const SizedBox(width: AppDimens.s12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
-                          Icons.edit_outlined,
-                          size: 20,
-                          color: Color(0xFF38BDF8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                budget.categoryName,
+                                style: AppStyles.bodyMedium.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            FintechStatusBadge(
+                              label: statusText,
+                              color: progressColor,
+                            ),
+                          ],
                         ),
-                        SizedBox(width: AppSizes.padding12),
+                        const SizedBox(height: 4),
                         Text(
-                          'Edit',
-                          style: AppStyles.bodyText.copyWith(
-                            color: const Color(0xFF38BDF8),
+                          '${_formatCurrency(spent)} / ${_formatCurrency(budget.amount)} · ${budget.period}',
+                          style: AppStyles.metaMono.copyWith(
+                            fontSize: 11.5,
+                            color: AppColors.textSecondary,
                           ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
                   ),
-                  PopupMenuItem(
-                    value: 'delete',
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.delete_outline,
-                          size: 20,
-                          color: Color(0xFFF87171),
-                        ),
-                        SizedBox(width: AppSizes.padding12),
-                        Text(
-                          'Delete',
-                          style: AppStyles.bodyText.copyWith(
-                            color: const Color(0xFFF87171),
-                          ),
-                        ),
-                      ],
+                  PopupMenuButton<String>(
+                    icon: Icon(
+                      Icons.more_vert_rounded,
+                      color: AppColors.textMuted,
+                      size: 19,
                     ),
+                    color: AppColors.surfaceElevated,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppDimens.radiusM),
+                      side: BorderSide(color: AppColors.hairline),
+                    ),
+                    onSelected: (value) {
+                      if (value == 'edit') {
+                        _openEditBudget(budget);
+                      } else if (value == 'delete') {
+                        _showDeleteConfirmationDialog(context, budget);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: 'edit',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.edit_outlined,
+                              size: 18,
+                              color: AppColors.textSecondary,
+                            ),
+                            const SizedBox(width: AppDimens.s12),
+                            Text('Ubah', style: AppStyles.bodyText),
+                          ],
+                        ),
+                      ),
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.delete_outline_rounded,
+                              size: 18,
+                              color: AppColors.negative,
+                            ),
+                            const SizedBox(width: AppDimens.s12),
+                            Text(
+                              'Hapus',
+                              style: AppStyles.bodyText.copyWith(
+                                color: AppColors.negative,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppDimens.s12),
+              Row(
+                children: [
+                  Expanded(
+                    child: FintechProgressBar(
+                      progress: rawProgress.clamp(0.0, 1.0),
+                      color: progressColor,
+                      height: 6,
+                    ),
+                  ),
+                  const SizedBox(width: AppDimens.s12),
+                  Text(
+                    '$percent%',
+                    style: AppStyles.percentMono.copyWith(color: progressColor),
                   ),
                 ],
               ),
             ],
           ),
-          SizedBox(height: AppSizes.paddingV16),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(AppSizes.radius8),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 8,
-              backgroundColor: const Color(0xFF1E293B),
-              valueColor: AlwaysStoppedAnimation<Color>(progressColor),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInsightBanner({required double remaining}) {
+    final bool isOver = remaining < 0;
+
+    return Container(
+      padding: const EdgeInsets.all(AppDimens.md),
+      decoration: BoxDecoration(
+        color: isOver ? AppColors.negativeTint : AppColors.surfaceSection,
+        borderRadius: BorderRadius.circular(AppDimens.radiusXL),
+      ),
+      child: Row(
+        children: [
+          FintechIconBadge(
+            icon: isOver
+                ? Icons.warning_amber_rounded
+                : Icons.emoji_events_rounded,
+            color: isOver ? AppColors.negative : AppColors.warning,
+            size: 42,
+            iconSize: 20,
+            isCircle: true,
+          ),
+          const SizedBox(width: AppDimens.s12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isOver ? 'Anggaran Terlewati!' : 'Tetap hemat!',
+                  style: AppStyles.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  isOver
+                      ? 'Pengeluaran Anda melebihi total batas sebesar ${_formatCurrency(remaining.abs())} bulan ini.'
+                      : 'Sisa anggaran Anda masih ${_formatCurrency(remaining)} bulan ini.',
+                  style: AppStyles.caption.copyWith(
+                    color: AppColors.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  void _openEditBudget(BudgetEntity budget) {
+    Navigator.push(
+      context,
+      AppMotion.route(
+        BlocProvider(
+          create: (_) => di.sl<EditBudgetBloc>(),
+          child: EditBudgetScreen(budget: budget),
+        ),
+      ),
+    ).then((_) {
+      if (mounted) {
+        context.read<BudgetBloc>().add(LoadBudgets(budget.userId));
+      }
+    });
   }
 
   void _showDeleteConfirmationDialog(
@@ -503,64 +589,48 @@ class _BudgetScreenState extends State<BudgetScreen> {
   ) {
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF0F172A),
+          backgroundColor: AppColors.surfaceCard,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppDimens.radiusL),
+            borderRadius: BorderRadius.circular(AppDimens.radiusXL),
+            side: BorderSide(color: AppColors.hairline),
           ),
-          title: Text(
-            'Hapus Anggaran',
-            style: AppStyles.heading3.copyWith(color: Colors.white),
-          ),
+          title: Text('Hapus Anggaran', style: AppStyles.heading3),
           content: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 'Apakah Anda yakin ingin menghapus anggaran ini?',
-                style: AppStyles.bodyText.copyWith(
-                  color: const Color(0xFF94A3B8),
-                ),
+                style: AppStyles.bodyTextSecondary,
               ),
-              SizedBox(height: AppSizes.paddingV16),
-              Container(
-                padding: EdgeInsets.all(AppSizes.padding12),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF020617),
-                  borderRadius: BorderRadius.circular(AppDimens.radiusM),
-                  border: Border.all(color: const Color(0xFF1E293B)),
-                ),
+              const SizedBox(height: AppDimens.md),
+              FintechCard(
+                color: AppColors.surfaceElevated,
+                padding: const EdgeInsets.all(AppDimens.s12),
+                radius: AppDimens.radiusM,
                 child: Row(
                   children: [
-                    Container(
-                      padding: EdgeInsets.all(AppSizes.padding8),
-                      decoration: BoxDecoration(
-                        color: _getBgColorForCategory(budget.categoryName),
-                        borderRadius: BorderRadius.circular(AppSizes.radius8),
-                      ),
-                      child: Icon(
-                        _getIconForCategory(budget.categoryName),
-                        color: _getColorForCategory(budget.categoryName),
-                        size: 20,
-                      ),
+                    FintechIconBadge(
+                      icon: _getIconForCategory(budget.categoryName),
+                      color: _getColorForCategory(budget.categoryName),
+                      size: 38,
+                      iconSize: 18,
                     ),
-                    SizedBox(width: AppSizes.padding12),
+                    const SizedBox(width: AppDimens.s12),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             budget.categoryName,
-                            style: AppStyles.bodyText.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
+                            style: AppStyles.bodyMedium,
                           ),
+                          const SizedBox(height: 2),
                           Text(
                             _formatCurrency(budget.amount),
-                            style: AppStyles.caption.copyWith(
-                              color: const Color(0xFF94A3B8),
-                            ),
+                            style: AppStyles.metaMono,
                           ),
                         ],
                       ),
@@ -572,29 +642,30 @@ class _BudgetScreenState extends State<BudgetScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: Text(
                 'Batal',
-                style: AppStyles.bodyText.copyWith(
-                  color: const Color(0xFF94A3B8),
-                  fontWeight: FontWeight.bold,
+                style: AppStyles.bodyMedium.copyWith(
+                  color: AppColors.textSecondary,
                 ),
               ),
             ),
-            TextButton(
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.negative,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppDimens.radiusM),
+                ),
+              ),
               onPressed: () {
-                Navigator.pop(context);
+                Navigator.pop(dialogContext);
                 context.read<BudgetBloc>().add(
                   DeleteBudget(budget.userId, budget.id),
                 );
               },
-              child: Text(
-                'Hapus',
-                style: AppStyles.bodyText.copyWith(
-                  color: const Color(0xFFF87171),
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+              child: const Text('Hapus'),
             ),
           ],
         );
@@ -603,112 +674,63 @@ class _BudgetScreenState extends State<BudgetScreen> {
   }
 
   IconData _getIconForCategory(String category) {
-    switch (category) {
-      case 'Makanan & Minuman':
-        return Icons.restaurant;
-      case 'Transportasi':
-        return Icons.directions_car;
-      case 'Belanja':
-        return Icons.shopping_bag;
-      case 'Hiburan':
-        return Icons.theater_comedy;
-      default:
-        return Icons.category;
+    final lower = category.toLowerCase();
+    if (lower.contains('makan') || lower.contains('minum')) {
+      return Icons.restaurant_rounded;
     }
+    if (lower.contains('transport')) return Icons.directions_car_rounded;
+    if (lower.contains('belanja')) return Icons.shopping_bag_rounded;
+    if (lower.contains('hiburan')) return Icons.theater_comedy_rounded;
+    if (lower.contains('tagihan') || lower.contains('internet')) {
+      return Icons.receipt_long_rounded;
+    }
+    return Icons.category_rounded;
   }
 
   Color _getColorForCategory(String category) {
-    switch (category) {
-      case 'Makanan & Minuman':
-        return const Color(0xFFEA580C);
-      case 'Transportasi':
-        return const Color(0xFF2563EB);
-      case 'Belanja':
-        return const Color(0xFF7C3AED);
-      case 'Hiburan':
-        return const Color(0xFFDB2777);
-      default:
-        return const Color(0xFF475569);
+    final lower = category.toLowerCase();
+    if (lower.contains('makan') || lower.contains('minum')) {
+      return AppColors.primary;
     }
-  }
-
-  Color _getBgColorForCategory(String category) {
-    switch (category) {
-      case 'Makanan & Minuman':
-        return const Color(0xFFFFF7ED);
-      case 'Transportasi':
-        return const Color(0xFFEFF6FF);
-      case 'Belanja':
-        return const Color(0xFFF5F3FF);
-      case 'Hiburan':
-        return const Color(0xFFFDF2F8);
-      default:
-        return const Color(0xFFF1F5F9);
-    }
+    if (lower.contains('transport')) return AppColors.negative;
+    if (lower.contains('belanja')) return AppColors.warning;
+    if (lower.contains('hiburan')) return AppColors.purple;
+    return AppColors.info;
   }
 
   Widget _buildBudgetShimmer() {
     return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppDimens.screenHorizontal),
       child: AppShimmer(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.all(AppDimens.md),
-              child: AppShimmer.rectangular(
-                height: 56,
-                borderRadius: AppDimens.radiusM,
+            AppShimmer.rectangular(
+              height: 140,
+              borderRadius: AppDimens.radiusCard,
+            ),
+            const SizedBox(height: AppDimens.md),
+            Row(
+              children: List.generate(
+                3,
+                (i) => Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(right: i < 2 ? 10 : 0),
+                    child: AppShimmer.rectangular(
+                      height: 82,
+                      borderRadius: AppDimens.radiusL,
+                    ),
+                  ),
+                ),
               ),
             ),
-            Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: AppDimens.md,
-                vertical: AppSizes.paddingV8,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      AppShimmer.rectangular(
-                        width: 100,
-                        height: AppSizes.paddingV12,
-                      ),
-                      SizedBox(height: AppSizes.paddingV8),
-                      AppShimmer.rectangular(
-                        width: 150,
-                        height: AppSizes.paddingV24,
-                      ),
-                    ],
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      AppShimmer.rectangular(
-                        width: 60,
-                        height: AppSizes.paddingV12,
-                      ),
-                      SizedBox(height: AppSizes.paddingV8),
-                      AppShimmer.rectangular(
-                        width: 40,
-                        height: AppSizes.paddingV24,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: AppSizes.paddingV24),
+            const SizedBox(height: AppDimens.lg),
             ...List.generate(
               3,
-              (index) => Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: AppDimens.md,
-                  vertical: AppSizes.paddingV8,
-                ),
+              (_) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
                 child: AppShimmer.rectangular(
-                  height: 100,
-                  borderRadius: AppDimens.radiusL,
+                  height: 98,
+                  borderRadius: AppDimens.radiusCard,
                 ),
               ),
             ),

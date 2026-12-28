@@ -15,7 +15,7 @@ class HistoryBloc extends Bloc<HistoryEvent, HistoryState> {
     on<AllTimeTransactionsUpdated>(_onAllTimeTransactionsUpdated);
   }
 
-  void _onChangeMonth(
+  Future<void> _onChangeMonth(
     ChangeMonthEvent event,
     Emitter<HistoryState> emit,
   ) async {
@@ -34,7 +34,7 @@ class HistoryBloc extends Bloc<HistoryEvent, HistoryState> {
     }
   }
 
-  void _onTransactionsUpdated(
+  Future<void> _onTransactionsUpdated(
     TransactionsUpdated event,
     Emitter<HistoryState> emit,
   ) async {
@@ -49,7 +49,7 @@ class HistoryBloc extends Bloc<HistoryEvent, HistoryState> {
     }
   }
 
-  void _onLoadAllTimeTransactions(
+  Future<void> _onLoadAllTimeTransactions(
     LoadAllTimeTransactionsEvent event,
     Emitter<HistoryState> emit,
   ) async {
@@ -68,7 +68,7 @@ class HistoryBloc extends Bloc<HistoryEvent, HistoryState> {
     }
   }
 
-  void _onAllTimeTransactionsUpdated(
+  Future<void> _onAllTimeTransactionsUpdated(
     AllTimeTransactionsUpdated event,
     Emitter<HistoryState> emit,
   ) async {

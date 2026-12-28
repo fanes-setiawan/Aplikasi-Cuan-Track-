@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../../../../core/services/encryption_service.dart';
 
 class BudgetEntity extends Equatable {
   final String id;
@@ -31,11 +32,12 @@ class BudgetEntity extends Equatable {
   ];
 
   factory BudgetEntity.fromMap(Map<String, dynamic> map, String id) {
+    final enc = EncryptionService.instance;
     return BudgetEntity(
       id: id,
       userId: map['userId'] ?? '',
-      categoryName: map['categoryName'] ?? '',
-      amount: (map['amount'] ?? 0).toDouble(),
+      categoryName: enc.decryptString(map['categoryName']) ?? '',
+      amount: enc.decryptDouble(map['amount']),
       period: map['period'] ?? 'Bulanan',
       remindMe: map['remindMe'] ?? false,
       createdAt: map['createdAt'] != null
@@ -45,10 +47,11 @@ class BudgetEntity extends Equatable {
   }
 
   Map<String, dynamic> toMap() {
+    final enc = EncryptionService.instance;
     return {
       'userId': userId,
-      'categoryName': categoryName,
-      'amount': amount,
+      'categoryName': enc.encryptString(categoryName),
+      'amount': enc.encryptNum(amount),
       'period': period,
       'remindMe': remindMe,
       'createdAt': createdAt,

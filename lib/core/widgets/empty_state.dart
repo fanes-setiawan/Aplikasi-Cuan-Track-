@@ -35,22 +35,38 @@ class EmptyState extends StatelessWidget {
             padding ??
             const EdgeInsets.symmetric(
               horizontal: AppDimens.lg,
-              vertical: AppDimens.sm,
+              vertical: AppDimens.xl,
             ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             if (customAnimation != null)
               customAnimation!
+            else if (assetPath != null)
+              SvgPicture.asset(assetPath!, width: imageWidth ?? 96)
             else
-              SvgPicture.asset(
-                assetPath ?? 'assets/images/img_emty.svg',
-                width: imageWidth ?? 120,
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceRaised,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusM),
+                  border: Border.all(color: AppColors.hairline),
+                ),
+                child: Icon(
+                  Icons.receipt_long_outlined,
+                  color: AppColors.textMuted,
+                  size: 20,
+                ),
               ),
             const SizedBox(height: AppDimens.md),
-            Text(title, style: AppStyles.heading3, textAlign: TextAlign.center),
+            Text(
+              title,
+              style: AppStyles.heading3.copyWith(color: AppColors.textPrimary),
+              textAlign: TextAlign.center,
+            ),
             if (subtitle != null) ...[
-              const SizedBox(height: 6),
+              const SizedBox(height: AppDimens.sm),
               Text(
                 subtitle!,
                 style: AppStyles.bodyTextSecondary,
@@ -63,18 +79,18 @@ class EmptyState extends StatelessWidget {
                 onPressed: onAction,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
-                  minimumSize: const Size(200, 48),
+                  foregroundColor: AppColors.onPrimary,
+                  minimumSize: const Size(180, AppDimens.buttonHeightM),
                   padding: const EdgeInsets.symmetric(
-                    horizontal: AppDimens.xl,
-                    vertical: AppDimens.md,
+                    horizontal: AppDimens.lg,
+                    vertical: AppDimens.s12,
                   ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppDimens.radiusM),
                   ),
                   elevation: 0,
                 ),
-                child: Text(actionLabel!),
+                child: Text(actionLabel!, style: AppStyles.buttonText),
               ),
             ],
           ],

@@ -1,37 +1,44 @@
-import 'package:cuan_track/core/utils/app_sizes.dart';
+import 'package:cuan_track/features/category/domain/entities/category_entity.dart';
+import 'package:cuan_track/features/category/presentation/bloc/category_bloc.dart';
+import 'package:cuan_track/features/category/presentation/bloc/category_event.dart';
+import 'package:cuan_track/features/category/presentation/bloc/category_state.dart';
+import 'package:cuan_track/features/payment_method/domain/entities/payment_method_entity.dart';
+import 'package:cuan_track/features/payment_method/presentation/bloc/payment_method_bloc.dart';
+import 'package:cuan_track/features/payment_method/presentation/bloc/payment_method_event.dart';
+import 'package:cuan_track/features/payment_method/presentation/bloc/payment_method_state.dart';
+import 'package:cuan_track/features/profile/presentation/pages/add_category_sheet.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
-import '../../../../core/services/ad_service.dart';
-import '../../../../core/widgets/cuan_banner_ad_widget.dart';
-import '../../../../injection_container.dart';
 
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_styles.dart';
 import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/services/ad_service.dart';
 import '../../../../core/services/audio_service.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
+import '../../../../core/theme/app_styles.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/cuan_banner_ad_widget.dart';
+import '../../../../core/widgets/custom_button.dart';
+import '../../../../core/widgets/fintech_components.dart';
+import '../../../../injection_container.dart';
 import '../../../home/domain/entities/transaction_entity.dart';
 import '../../../home/presentation/bloc/home_bloc.dart';
 import '../../../home/presentation/bloc/home_event.dart';
 import '../bloc/add_transaction_bloc.dart';
 import '../bloc/add_transaction_event.dart';
 import '../bloc/add_transaction_state.dart';
-import 'package:cuan_track/features/category/domain/entities/category_entity.dart';
-import 'package:cuan_track/features/category/presentation/bloc/category_bloc.dart';
-import 'package:cuan_track/features/category/presentation/bloc/category_state.dart';
-import 'package:cuan_track/features/category/presentation/bloc/category_event.dart';
-import 'package:cuan_track/features/profile/presentation/pages/add_category_sheet.dart';
-import 'package:cuan_track/features/payment_method/domain/entities/payment_method_entity.dart';
-import 'package:cuan_track/features/payment_method/presentation/bloc/payment_method_bloc.dart';
-import 'package:cuan_track/features/payment_method/presentation/bloc/payment_method_state.dart';
-import 'package:cuan_track/features/payment_method/presentation/bloc/payment_method_event.dart';
+import '../widgets/receipt_analysis_sheet.dart';
 
 class AddTransactionScreen extends StatefulWidget {
   final bool isIncome;
   final TransactionEntity? transactionForEdit;
   final double? initialAmount;
   final String? initialNote;
+  final String? initialTitle;
+  final DateTime? initialDate;
 
   const AddTransactionScreen({
     super.key,
@@ -39,6 +46,8 @@ class AddTransactionScreen extends StatefulWidget {
     this.transactionForEdit,
     this.initialAmount,
     this.initialNote,
+    this.initialTitle,
+    this.initialDate,
   });
 
   @override
@@ -46,6 +55,7 @@ class AddTransactionScreen extends StatefulWidget {
 }
 
 class _AddTransactionScreenState extends State<AddTransactionScreen> {
+  late bool _isIncome;
   String _rawAmount = "0";
   CategoryEntity? _selectedCategory;
   DateTime _selectedDate = DateTime.now();
@@ -55,6 +65,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   @override
   void initState() {
     super.initState();
+    _isIncome = widget.transactionForEdit != null
+        ? widget.transactionForEdit!.type == 'income'
+        : widget.isIncome;
 
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
@@ -95,6 +108,9 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       if (widget.initialNote != null) {
         _noteController.text = widget.initialNote!;
       }
+      if (widget.initialDate != null) {
+        _selectedDate = widget.initialDate!;
+      }
     }
   }
 
@@ -116,436 +132,544 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF020617),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF020617),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.close, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
-        centerTitle: true,
-        title: Text(
-          widget.isIncome ? 'Tambah Pemasukan' : 'Tambah Pengeluaran',
-          style: AppStyles.heading2.copyWith(color: Colors.white),
-        ),
-      ),
-      body: BlocConsumer<AddTransactionBloc, AddTransactionState>(
-        listener: (context, state) {
-          if (state is AddTransactionSuccess) {
-            if (widget.isIncome) {
-              AudioService().playIncome();
-            } else {
-              AudioService().playSuccess();
-            }
-            final user = FirebaseAuth.instance.currentUser;
-            if (user != null) {
-              context.read<HomeBloc>().add(LoadHomeData(user.uid));
-            }
-            sl<AdService>().showInterstitialAd();
-            Navigator.pop(context);
-          } else if (state is AddTransactionFailure) {
-            AudioService().playError();
-            ScaffoldMessenger.of(
-              context,
-            ).showSnackBar(SnackBar(content: Text(state.message)));
-          }
-        },
-        builder: (context, state) {
-          return Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: AppDimens.lg),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: AppDimens.xl),
-                      GestureDetector(
-                        onTap: () {
-                          _showNumericKeypadBottomSheet();
-                        },
-                        child: Center(
-                          child: Column(
-                            children: [
-                              Text(
-                                'NOMINAL',
-                                style: AppStyles.caption.copyWith(
-                                  letterSpacing: 1.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: const Color(0xFF94A3B8),
-                                ),
-                              ),
-                              const SizedBox(height: AppDimens.sm),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                crossAxisAlignment: CrossAxisAlignment.baseline,
-                                textBaseline: TextBaseline.alphabetic,
-                                children: [
-                                  Text(
-                                    'Rp',
-                                    style: AppStyles.heading1.copyWith(
-                                      color: AppColors.primary,
-                                      fontSize: AppSizes.font24,
-                                    ),
-                                  ),
-                                  SizedBox(width: AppSizes.padding8),
-                                  Text(
-                                    _formattedAmount,
-                                    style: AppStyles.heading1.copyWith(
-                                      color: AppColors.primary,
-                                      fontSize: 48,
-                                    ),
-                                  ),
-                                  Container(
-                                    width: 3,
-                                    height: 40,
-                                    margin: const EdgeInsets.only(left: 4),
-                                    color: AppColors.primary,
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppDimens.xl + 10),
+    Theme.of(context);
+    final isLight = AppColors.isLight;
+    final isEdit = widget.transactionForEdit != null;
+    final accentColor = _isIncome ? AppColors.positive : AppColors.negative;
 
-                      Text(
-                        'Pilih Kategori',
-                        style: AppStyles.bodyText.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: AppDimens.md),
-                      BlocBuilder<CategoryBloc, CategoryState>(
-                        builder: (context, state) {
-                          if (state is CategoryLoading ||
-                              state is CategoryInitial) {
-                            return const Center(
-                              child: Padding(
-                                padding: EdgeInsets.all(AppDimens.md),
-                                child: CircularProgressIndicator(),
-                              ),
-                            );
-                          } else if (state is CategoryLoaded) {
-                            final filteredCategories = state.categories
-                                .where(
-                                  (c) =>
-                                      c.type ==
-                                      (widget.isIncome ? 'income' : 'expense'),
-                                )
-                                .toList();
-
-                            if (filteredCategories.isNotEmpty) {
-                              _selectedCategory ??= filteredCategories.first;
-                            }
-
-                            return SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: Row(
-                                children: [
-                                  ...filteredCategories.map(
-                                    (cat) => _buildCategoryChip(cat),
-                                  ),
-                                  _buildAddCategoryButton(),
-                                ],
-                              ),
-                            );
-                          }
-                          return const SizedBox.shrink();
-                        },
-                      ),
-                      const SizedBox(height: AppDimens.xl),
-
-                      BlocBuilder<PaymentMethodBloc, PaymentMethodState>(
-                        builder: (context, state) {
-                          String value = "Loading...";
-                          if (state is PaymentMethodLoaded) {
-                            if (state.paymentMethods.isNotEmpty) {
-                              if (widget.transactionForEdit != null &&
-                                  _selectedPaymentMethod != null) {
-                                _selectedPaymentMethod = state.paymentMethods
-                                    .firstWhere(
-                                      (method) =>
-                                          method.id ==
-                                          _selectedPaymentMethod!.id,
-                                      orElse: () => state.paymentMethods.first,
-                                    );
-                              } else {
-                                _selectedPaymentMethod ??=
-                                    state.paymentMethods.first;
-                              }
-                              value = _selectedPaymentMethod!.name;
-                            } else {
-                              value = "Belum ada metode";
-                            }
-                          } else if (state is PaymentMethodError) {
-                            value = "Error";
-                          }
-
-                          return _buildInputTile(
-                            label: 'METODE PEMBAYARAN',
-                            value: value,
-                            icon: Icons.account_balance_wallet_outlined,
-                            onTap: () async {
-                              if (state is PaymentMethodLoaded &&
-                                  state.paymentMethods.isNotEmpty) {
-                                final selected =
-                                    await showModalBottomSheet<
-                                      PaymentMethodEntity
-                                    >(
-                                      context: context,
-                                      backgroundColor: Colors.transparent,
-                                      builder: (context) => Container(
-                                        decoration: const BoxDecoration(
-                                          color: Color(0xFF0F172A),
-                                          borderRadius: BorderRadius.vertical(
-                                            top: Radius.circular(20),
-                                          ),
-                                        ),
-                                        child: SingleChildScrollView(
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              SizedBox(
-                                                height: AppSizes.paddingV16,
-                                              ),
-                                              Container(
-                                                height: 5,
-                                                width: 40,
-                                                decoration: BoxDecoration(
-                                                  color: const Color(
-                                                    0xFF1E293B,
-                                                  ),
-                                                  borderRadius:
-                                                      BorderRadius.circular(10),
-                                                ),
-                                              ),
-                                              SizedBox(
-                                                height: AppSizes.paddingV16,
-                                              ),
-                                              Text(
-                                                'Pilih Metode Pembayaran',
-                                                style: AppStyles.heading2
-                                                    .copyWith(
-                                                      color: Colors.white,
-                                                    ),
-                                              ),
-                                              SizedBox(
-                                                height: AppSizes.paddingV16,
-                                              ),
-                                              ...state.paymentMethods.map(
-                                                (m) => ListTile(
-                                                  leading: Container(
-                                                    padding: EdgeInsets.all(
-                                                      AppSizes.padding8,
-                                                    ),
-                                                    decoration: BoxDecoration(
-                                                      color: const Color(
-                                                        0xFF1E293B,
-                                                      ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            8,
-                                                          ),
-                                                    ),
-                                                    child: Icon(
-                                                      m.type == 'Tunai'
-                                                          ? Icons
-                                                                .payments_outlined
-                                                          : Icons
-                                                                .account_balance_wallet,
-                                                      color: const Color(
-                                                        0xFF94A3B8,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  title: Text(
-                                                    m.name,
-                                                    style: AppStyles.bodyText
-                                                        .copyWith(
-                                                          fontWeight:
-                                                              FontWeight.bold,
-                                                          color: Colors.white,
-                                                        ),
-                                                  ),
-                                                  subtitle: Text(
-                                                    m.type,
-                                                    style: AppStyles.caption
-                                                        .copyWith(
-                                                          color: const Color(
-                                                            0xFF94A3B8,
-                                                          ),
-                                                        ),
-                                                  ),
-                                                  onTap: () {
-                                                    Navigator.pop(context, m);
-                                                  },
-                                                ),
-                                              ),
-                                              SizedBox(
-                                                height: AppSizes.paddingV32,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                if (selected != null) {
-                                  setState(() {
-                                    _selectedPaymentMethod = selected;
-                                  });
-                                }
-                              }
-                            },
-                          );
-                        },
-                      ),
-                      const SizedBox(height: AppDimens.md),
-
-                      _buildInputTile(
-                        label: 'TANGGAL',
-                        value: DateFormat(
-                          'EEEE, dd MMM yyyy',
-                          'id_ID',
-                        ).format(_selectedDate),
-                        icon: Icons.calendar_today_outlined,
-                        onTap: () async {
-                          final picked = await showDatePicker(
-                            context: context,
-                            initialDate: _selectedDate,
-                            firstDate: DateTime(2000),
-                            lastDate: DateTime(2100),
-                          );
-                          if (picked != null && picked != _selectedDate) {
-                            setState(() {
-                              _selectedDate = picked;
-                            });
-                          }
-                        },
-                      ),
-                      const SizedBox(height: AppDimens.md),
-
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppDimens.md,
-                        ),
+    return AppCanvasBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          leading: IconButton(
+            icon: Icon(Icons.close_rounded, color: AppColors.textPrimary),
+            onPressed: () => Navigator.pop(context),
+          ),
+          centerTitle: true,
+          title: Text(
+            isEdit
+                ? 'Edit Transaksi'
+                : (_isIncome ? 'Tambah Pemasukan' : 'Tambah Pengeluaran'),
+            style: AppStyles.heading3,
+          ),
+          actions: [
+            if (!isEdit)
+              Padding(
+                padding: const EdgeInsets.only(right: AppDimens.sm),
+                child: Center(
+                  child: AppInteractiveScale(
+                    enableHaptics: true,
+                    onTap: _pickReceiptImage,
+                    child: Tooltip(
+                      message: 'Baca struk gambar dengan AI',
+                      child: Container(
+                        width: 38,
+                        height: 38,
                         decoration: BoxDecoration(
-                          color: const Color(0xFF0F172A),
-                          borderRadius: BorderRadius.circular(
-                            AppDimens.radiusM,
-                          ),
-                          border: Border.all(color: const Color(0xFF1E293B)),
+                          color: AppColors.surfaceGlass,
+                          shape: BoxShape.circle,
+                          boxShadow: AppColors.cardShadow,
                         ),
-                        child: TextField(
-                          controller: _noteController,
-                          decoration: InputDecoration(
-                            icon: const Icon(
-                              Icons.notes,
-                              color: Color(0xFF94A3B8),
-                            ),
-                            hintText: 'Tambah catatan...',
-                            border: InputBorder.none,
-                            hintStyle: AppStyles.bodyText.copyWith(
-                              color: const Color(0xFF94A3B8),
-                            ),
-                          ),
-                          style: AppStyles.bodyText.copyWith(
-                            color: Colors.white,
-                          ),
+                        child: Icon(
+                          Icons.document_scanner_outlined,
+                          color: AppColors.primary,
+                          size: 19,
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.all(AppDimens.md),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 54,
-                  child: ElevatedButton(
-                    onPressed: state is AddTransactionLoading
-                        ? null
-                        : _saveTransaction,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(AppDimens.radiusM),
-                      ),
-                      elevation: 0,
+          ],
+        ),
+        body: BlocConsumer<AddTransactionBloc, AddTransactionState>(
+          listener: (context, state) {
+            if (state is AddTransactionSuccess) {
+              if (_isIncome) {
+                AudioService().playIncome();
+              } else {
+                AudioService().playSuccess();
+              }
+              final user = FirebaseAuth.instance.currentUser;
+              if (user != null) {
+                context.read<HomeBloc>().add(LoadHomeData(user.uid));
+              }
+              sl<AdService>().showInterstitialAd();
+              Navigator.pop(context);
+            } else if (state is AddTransactionFailure) {
+              AudioService().playError();
+              ScaffoldMessenger.of(
+                context,
+              ).showSnackBar(SnackBar(content: Text(state.message)));
+            }
+          },
+          builder: (context, state) {
+            return Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppDimens.screenHorizontal,
+                      AppDimens.sm,
+                      AppDimens.screenHorizontal,
+                      AppDimens.lg,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FintechSegmentedControl(
+                          labels: const ['Pengeluaran', 'Pemasukan'],
+                          selectedIndex: _isIncome ? 1 : 0,
+                          onChanged: (idx) {
+                            final nextIsIncome = idx == 1;
+                            if (nextIsIncome != _isIncome) {
+                              setState(() {
+                                _isIncome = nextIsIncome;
+                                _selectedCategory = null;
+                              });
+                            }
+                          },
+                        ),
+                        const SizedBox(height: AppDimens.s20),
+                        AppInteractiveScale(
+                          onTap: _showNumericKeypadBottomSheet,
+                          pressedScale: 0.985,
+                          child: FintechHeroCard(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppDimens.s20,
+                              vertical: AppDimens.lg,
+                            ),
+                            gradient: isLight
+                                ? AppColors.heroBalanceGradient
+                                : AppColors.cardTonalGradient,
+                            child: Column(
+                              children: [
+                                Text(
+                                  'NOMINAL',
+                                  style: AppStyles.caption.copyWith(
+                                    letterSpacing: 1.4,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: AppDimens.sm),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: AppValueSwitcher(
+                                    child: Row(
+                                      key: ValueKey<String>(_formattedAmount),
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.baseline,
+                                      textBaseline: TextBaseline.alphabetic,
+                                      children: [
+                                        Text(
+                                          'Rp',
+                                          style: AppStyles.figureLarge.copyWith(
+                                            color: isLight
+                                                ? AppColors.heroTextPrimary
+                                                : accentColor,
+                                          ),
+                                        ),
+                                        const SizedBox(width: AppDimens.sm),
+                                        Text(
+                                          _formattedAmount,
+                                          style: AppStyles.figureHero.copyWith(
+                                            color: isLight
+                                                ? AppColors.heroTextPrimary
+                                                : accentColor,
+                                            fontSize: 40,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        Container(
+                                          width: 2.5,
+                                          height: 32,
+                                          margin: const EdgeInsets.only(
+                                            left: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: isLight
+                                                ? AppColors.primary
+                                                : accentColor,
+                                            borderRadius: BorderRadius.circular(
+                                              2,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: AppDimens.sm),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.keyboard_outlined,
+                                      size: 14,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Ketuk untuk membuka keypad nominal',
+                                      style: AppStyles.caption.copyWith(
+                                        fontSize: 11.5,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppDimens.lg),
+                        FintechSectionHeader(
+                          title: 'Pilih Kategori',
+                          actionLabel: 'Tambah',
+                          onActionTap: _openAddCategorySheet,
+                        ),
+                        const SizedBox(height: AppDimens.s12),
+                        BlocBuilder<CategoryBloc, CategoryState>(
+                          builder: (context, catState) {
+                            if (catState is CategoryLoading ||
+                                catState is CategoryInitial) {
+                              return Center(
+                                child: Padding(
+                                  padding: EdgeInsets.all(AppDimens.md),
+                                  child: CircularProgressIndicator(
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              );
+                            } else if (catState is CategoryLoaded) {
+                              final expectedType = _isIncome
+                                  ? 'income'
+                                  : 'expense';
+                              final filteredCategories = catState.categories
+                                  .where((c) => c.type == expectedType)
+                                  .toList();
+
+                              if (filteredCategories.isNotEmpty) {
+                                if (_selectedCategory == null ||
+                                    _selectedCategory!.type != expectedType) {
+                                  _selectedCategory = filteredCategories.first;
+                                }
+                              }
+
+                              return SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  children: [
+                                    ...filteredCategories.map(
+                                      (cat) => _buildCategoryChip(cat),
+                                    ),
+                                    _buildAddCategoryButton(),
+                                  ],
+                                ),
+                              );
+                            }
+                            return const SizedBox.shrink();
+                          },
+                        ),
+                        const SizedBox(height: AppDimens.lg),
+                        Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSection,
+                            borderRadius: BorderRadius.circular(
+                              AppDimens.radiusXL,
+                            ),
+                          ),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(
+                              AppDimens.radiusXL,
+                            ),
+                            child: Column(
+                              children: [
+                                BlocBuilder<
+                                  PaymentMethodBloc,
+                                  PaymentMethodState
+                                >(
+                                  builder: (context, pmState) {
+                                    String value = 'Loading...';
+                                    if (pmState is PaymentMethodLoaded) {
+                                      if (pmState.paymentMethods.isNotEmpty) {
+                                        if (widget.transactionForEdit != null &&
+                                            _selectedPaymentMethod != null) {
+                                          _selectedPaymentMethod = pmState
+                                              .paymentMethods
+                                              .firstWhere(
+                                                (method) =>
+                                                    method.id ==
+                                                    _selectedPaymentMethod!.id,
+                                                orElse: () => pmState
+                                                    .paymentMethods
+                                                    .first,
+                                              );
+                                        } else {
+                                          _selectedPaymentMethod ??=
+                                              pmState.paymentMethods.first;
+                                        }
+                                        value = _selectedPaymentMethod!.name;
+                                      } else {
+                                        value = 'Belum ada metode';
+                                      }
+                                    } else if (pmState is PaymentMethodError) {
+                                      value = 'Error';
+                                    }
+
+                                    return _buildInputRow(
+                                      label: 'METODE PEMBAYARAN',
+                                      value: value,
+                                      icon:
+                                          Icons.account_balance_wallet_outlined,
+                                      onTap: () => _pickPaymentMethod(pmState),
+                                    );
+                                  },
+                                ),
+                                const FintechHairlineDivider(indent: 66),
+                                _buildInputRow(
+                                  label: 'TANGGAL',
+                                  value: DateFormat(
+                                    'EEEE, dd MMM yyyy',
+                                    'id_ID',
+                                  ).format(_selectedDate),
+                                  icon: Icons.calendar_today_rounded,
+                                  onTap: () async {
+                                    final picked = await showDatePicker(
+                                      context: context,
+                                      initialDate: _selectedDate,
+                                      firstDate: DateTime(2000),
+                                      lastDate: DateTime(2100),
+                                    );
+                                    if (picked != null &&
+                                        picked != _selectedDate) {
+                                      setState(() {
+                                        _selectedDate = picked;
+                                      });
+                                    }
+                                  },
+                                ),
+                                const FintechHairlineDivider(indent: 66),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppDimens.md,
+                                    vertical: AppDimens.sm,
+                                  ),
+                                  child: TextField(
+                                    controller: _noteController,
+                                    maxLines: 2,
+                                    minLines: 1,
+                                    cursorColor: AppColors.primary,
+                                    decoration: InputDecoration(
+                                      icon: FintechIconBadge(
+                                        icon: Icons.notes_rounded,
+                                        color: AppColors.primary,
+                                        size: 38,
+                                        iconSize: 18,
+                                        isCircle: true,
+                                      ),
+                                      hintText:
+                                          'Tambah catatan atau deskripsi...',
+                                      hintStyle: AppStyles.bodyTextSecondary
+                                          .copyWith(color: AppColors.textMuted),
+                                      filled: false,
+                                      border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                    ),
+                                    style: AppStyles.bodyText,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppDimens.screenHorizontal,
+                      AppDimens.sm,
+                      AppDimens.screenHorizontal,
+                      AppDimens.s12,
                     ),
                     child: state is AddTransactionLoading
                         ? SizedBox(
-                            height: AppSizes.paddingV24,
-                            width: AppSizes.padding24,
-                            child: CircularProgressIndicator(
-                              color: Colors.white,
+                            width: double.infinity,
+                            height: AppDimens.buttonHeightL,
+                            child: ElevatedButton(
+                              onPressed: null,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary.withValues(
+                                  alpha: 0.6,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppDimens.radiusPill,
+                                  ),
+                                ),
+                              ),
+                              child: SizedBox(
+                                height: 22,
+                                width: 22,
+                                child: CircularProgressIndicator(
+                                  color: AppColors.onPrimary,
+                                  strokeWidth: 2.5,
+                                ),
+                              ),
                             ),
                           )
-                        : Text(
-                            'Simpan Transaksi',
-                            style: AppStyles.bodyText.copyWith(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                            ),
+                        : CustomButton(
+                            text: isEdit
+                                ? 'Simpan Perubahan'
+                                : 'Simpan Transaksi',
+                            usePill: true,
+                            height: AppDimens.buttonHeightL,
+                            gradient: AppColors.primaryButtonGradient,
+                            onPressed: _saveTransaction,
                           ),
                   ),
                 ),
-              ),
-              CuanBannerAdWidget(
-                adUnitId: AdService.transactionBannerAdUnitId,
-                showCloseButton: true,
-              ),
-            ],
-          );
-        },
+                CuanBannerAdWidget(
+                  adUnitId: AdService.transactionBannerAdUnitId,
+                  showCloseButton: true,
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
 
+  void _openAddCategorySheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) =>
+          AddCategorySheet(initialType: _isIncome ? 'income' : 'expense'),
+    );
+  }
+
+  Future<void> _pickPaymentMethod(PaymentMethodState state) async {
+    if (state is! PaymentMethodLoaded || state.paymentMethods.isEmpty) return;
+
+    final selected = await showModalBottomSheet<PaymentMethodEntity>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: AppColors.surfaceCard,
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppDimens.radiusXL),
+          ),
+          border: Border(top: BorderSide(color: AppColors.hairline)),
+        ),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: AppDimens.md),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: AppDimens.s12),
+                Container(
+                  height: 4,
+                  width: 36,
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceElevated,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(height: AppDimens.md),
+                Text('Pilih Metode Pembayaran', style: AppStyles.heading3),
+                const SizedBox(height: AppDimens.md),
+                ...state.paymentMethods.map((m) {
+                  final isCurrent = _selectedPaymentMethod?.id == m.id;
+                  return ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppDimens.radiusM),
+                    ),
+                    leading: FintechIconBadge(
+                      icon: m.type == 'Tunai'
+                          ? Icons.payments_outlined
+                          : Icons.account_balance_wallet_outlined,
+                      color: isCurrent
+                          ? AppColors.primary
+                          : AppColors.textSecondary,
+                      size: 40,
+                      iconSize: 19,
+                    ),
+                    title: Text(m.name, style: AppStyles.bodyMedium),
+                    subtitle: Text(m.type, style: AppStyles.caption),
+                    trailing: isCurrent
+                        ? Icon(
+                            Icons.check_circle_rounded,
+                            color: AppColors.primary,
+                            size: 20,
+                          )
+                        : null,
+                    onTap: () => Navigator.pop(context, m),
+                  );
+                }),
+                const SizedBox(height: AppDimens.md),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (selected != null && mounted) {
+      setState(() => _selectedPaymentMethod = selected);
+    }
+  }
+
   Widget _buildCategoryChip(CategoryEntity category) {
-    bool isSelected = _selectedCategory?.id == category.id;
+    final bool isSelected = _selectedCategory?.id == category.id;
+    final bool isLight = AppColors.isLight;
+    final Color activeForeground = isLight
+        ? AppColors.primary
+        : AppColors.emeraldBright;
     return GestureDetector(
       onTap: () => setState(() => _selectedCategory = category),
-      child: Container(
-        margin: const EdgeInsets.only(right: 12),
-        padding: EdgeInsets.symmetric(
-          horizontal: AppSizes.padding16,
-          vertical: 10,
-        ),
+      child: AnimatedContainer(
+        duration: AppDimens.durationFast,
+        margin: const EdgeInsets.only(right: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFF10B981).withValues(alpha: 0.1)
-              : const Color(0xFF0F172A),
-          borderRadius: BorderRadius.circular(AppDimens.round),
+              ? (isLight ? AppColors.emeraldMuted : AppColors.emeraldTint)
+              : AppColors.surfaceCard,
+          borderRadius: BorderRadius.circular(AppDimens.radiusPill),
           border: Border.all(
-            color: isSelected
-                ? const Color(0xFF10B981)
-                : const Color(0xFF1E293B),
-            width: 1.5,
+            color: isSelected ? AppColors.primary : AppColors.hairline,
+            width: isSelected ? 1.5 : 1,
           ),
         ),
         child: Row(
           children: [
             Icon(
               _getIconForName(category.iconName),
-              size: 18,
-              color: isSelected
-                  ? const Color(0xFF10B981)
-                  : const Color(0xFF94A3B8),
+              size: 17,
+              color: isSelected ? activeForeground : AppColors.textSecondary,
             ),
-            SizedBox(width: AppSizes.padding8),
+            const SizedBox(width: AppDimens.sm),
             Text(
               category.name,
               style: AppStyles.bodyText.copyWith(
-                color: isSelected
-                    ? const Color(0xFF10B981)
-                    : const Color(0xFF94A3B8),
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                fontSize: 13,
+                color: isSelected ? activeForeground : AppColors.textSecondary,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
               ),
             ),
           ],
@@ -573,83 +697,71 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
 
   Widget _buildAddCategoryButton() {
     return GestureDetector(
-      onTap: () {
-        showModalBottomSheet(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: Colors.transparent,
-          builder: (context) => AddCategorySheet(
-            initialType: widget.isIncome ? 'income' : 'expense',
-          ),
-        );
-      },
+      onTap: _openAddCategorySheet,
       child: Container(
-        padding: const EdgeInsets.all(10),
+        width: 40,
+        height: 40,
         decoration: BoxDecoration(
+          color: AppColors.surfaceElevated,
           shape: BoxShape.circle,
-          border: Border.all(
-            color: const Color(0xFF1E293B),
-            style: BorderStyle.none,
-          ),
+          border: Border.all(color: AppColors.hairline),
         ),
-        child: Icon(
-          Icons.add_circle_outline,
-          color: const Color(0xFF94A3B8),
-          size: 32,
-        ),
+        child: Icon(Icons.add_rounded, color: AppColors.primary, size: 20),
       ),
     );
   }
 
-  Widget _buildInputTile({
+  Widget _buildInputRow({
     required String label,
     required String value,
     required IconData icon,
-    bool isNote = false,
     VoidCallback? onTap,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(AppDimens.md),
-        decoration: BoxDecoration(
-          color: const Color(0xFF0F172A),
-          borderRadius: BorderRadius.circular(AppDimens.radiusM),
-          border: Border.all(color: const Color(0xFF1E293B)),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: const Color(0xFF94A3B8), size: 24),
-            const SizedBox(width: AppDimens.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (label.isNotEmpty)
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(AppDimens.md),
+          child: Row(
+            children: [
+              FintechIconBadge(
+                icon: icon,
+                color: AppColors.primary,
+                size: 38,
+                iconSize: 18,
+                isCircle: true,
+              ),
+              const SizedBox(width: AppDimens.s12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
                       label,
                       style: AppStyles.caption.copyWith(
-                        fontSize: AppSizes.font10,
-                        fontWeight: FontWeight.bold,
-                        color: const Color(0xFF94A3B8),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.6,
                       ),
                     ),
-                  Text(
-                    value,
-                    style: AppStyles.bodyText.copyWith(
-                      color: isNote ? const Color(0xFF94A3B8) : Colors.white,
+                    const SizedBox(height: 2),
+                    Text(
+                      value,
+                      style: AppStyles.bodyMedium.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            if (!isNote)
-              const Icon(
-                Icons.chevron_right,
-                color: Color(0xFF94A3B8),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textMuted,
                 size: 20,
               ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -659,10 +771,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0F172A),
-      shape: RoundedRectangleBorder(
+      backgroundColor: AppColors.surfaceCard,
+      shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppSizes.radius24),
+          top: Radius.circular(AppDimens.radiusXL),
         ),
       ),
       builder: (context) {
@@ -672,34 +784,50 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  const SizedBox(height: AppDimens.s12),
+                  Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceElevated,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
                   Padding(
-                    padding: EdgeInsets.all(AppSizes.padding16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.md,
+                      vertical: AppDimens.sm,
+                    ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const SizedBox(width: 48),
-                        Text(
-                          'Masukkan Nominal',
-                          style: AppStyles.heading3.copyWith(
-                            color: Colors.white,
-                          ),
-                        ),
+                        Text('Masukkan Nominal', style: AppStyles.heading3),
                         IconButton(
-                          icon: const Icon(
-                            Icons.check,
-                            color: Color(0xFF10B981),
+                          icon: Icon(
+                            Icons.check_rounded,
+                            color: AppColors.primary,
                           ),
                           onPressed: () => Navigator.pop(context),
                         ),
                       ],
                     ),
                   ),
-                  Container(
-                    padding: EdgeInsets.all(AppSizes.padding24),
-                    alignment: Alignment.center,
-                    child: Text(
-                      'Rp $_formattedAmount',
-                      style: AppStyles.heading1.copyWith(color: Colors.white),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.lg,
+                      vertical: AppDimens.md,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Rp $_formattedAmount',
+                        style: AppStyles.figureHero.copyWith(
+                          color: _isIncome
+                              ? AppColors.positive
+                              : AppColors.textPrimary,
+                        ),
+                      ),
                     ),
                   ),
                   _buildKeyboardRow(['1', '2', '3'], setModalState),
@@ -733,20 +861,20 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         child: Container(
           height: 60,
           decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFF1E293B), width: 0.5),
+            border: Border.all(color: AppColors.hairline, width: 0.5),
           ),
           child: Center(
             child: key == 'DEL'
-                ? const Icon(
+                ? Icon(
                     Icons.backspace_outlined,
-                    color: Color(0xFF94A3B8),
+                    color: AppColors.textSecondary,
                     size: 20,
                   )
                 : Text(
                     key,
-                    style: AppStyles.heading2.copyWith(
-                      fontWeight: FontWeight.normal,
-                      color: Colors.white,
+                    style: AppStyles.figureLarge.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textPrimary,
                     ),
                   ),
           ),
@@ -778,6 +906,17 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     }
   }
 
+  Future<void> _pickReceiptImage() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.image,
+      allowMultiple: false,
+    );
+    final path = result?.files.single.path;
+    if (path != null && path.isNotEmpty && mounted) {
+      await ReceiptAnalysisSheet.show(context, path);
+    }
+  }
+
   void _saveTransaction() {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
@@ -791,12 +930,20 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       return;
     }
 
+    final resolvedTitle =
+        (widget.initialTitle != null && widget.initialTitle!.trim().isNotEmpty)
+        ? widget.initialTitle!.trim()
+        : (widget.transactionForEdit != null &&
+                  widget.transactionForEdit!.title.trim().isNotEmpty
+              ? widget.transactionForEdit!.title.trim()
+              : (_isIncome ? "Pemasukan" : "Pengeluaran"));
+
     final entity = TransactionEntity(
       id: widget.transactionForEdit?.id ?? '',
       userId: user.uid,
-      title: widget.isIncome ? "Pemasukan" : "Pengeluaran",
+      title: resolvedTitle,
       amount: amountParsed,
-      type: widget.isIncome ? 'income' : 'expense',
+      type: _isIncome ? 'income' : 'expense',
       categoryId: _selectedCategory?.id ?? '',
       categoryName: _selectedCategory?.name ?? '',
       paymentMethodId: _selectedPaymentMethod?.id,

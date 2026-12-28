@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_styles.dart';
 import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/fintech_components.dart';
 import 'transaction_map_detail_screen.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -22,7 +26,7 @@ class _FinancialTimelineScreenState extends State<FinancialTimelineScreen> {
     'Semua',
   ];
 
-  // Dummy initial location (Jakarta)
+  // Initial location (Jakarta)
   static const CameraPosition _initialPosition = CameraPosition(
     target: LatLng(-6.2088, 106.8456),
     zoom: 14.4746,
@@ -38,7 +42,7 @@ class _FinancialTimelineScreenState extends State<FinancialTimelineScreen> {
 
   Future<void> _requestLocationPermission() async {
     final status = await Permission.location.request();
-    if (status.isGranted) {
+    if (status.isGranted && mounted) {
       setState(() {
         _hasLocationPermission = true;
       });
@@ -47,65 +51,65 @@ class _FinancialTimelineScreenState extends State<FinancialTimelineScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF020617),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF020617),
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: Text(
-          'Linimasa Keuangan',
-          style: AppStyles.heading3.copyWith(color: Colors.white),
-        ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.filter_alt_outlined, color: Colors.white),
-            onPressed: () {},
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          _buildFilters(),
-          Expanded(
-            child: Stack(
-              children: [
-                // 1. Google Map
-                GoogleMap(
-                  initialCameraPosition: _initialPosition,
-                  zoomControlsEnabled: false,
-                  myLocationEnabled: _hasLocationPermission,
-                  myLocationButtonEnabled: _hasLocationPermission,
-                  markers: _createMarkers(),
-                ),
-
-                // 2. Summary Card overlay
-                Positioned(
-                  bottom: 20,
-                  left: 20,
-                  right: 20,
-                  child: _buildSummaryCard(),
-                ),
-              ],
+    Theme.of(context);
+    return AppCanvasBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          leading: IconButton(
+            icon: Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: AppColors.textPrimary,
+              size: 20,
             ),
+            onPressed: () => Navigator.pop(context),
           ),
-
-          // 3. Timeline List
-          Expanded(
-            child: Container(color: const Color(0xFF020617), child: _buildTimelineList()),
-          ),
-        ],
+          title: Text('Linimasa Keuangan', style: AppStyles.heading3),
+          centerTitle: true,
+          actions: [
+            IconButton(
+              icon: Icon(
+                Icons.filter_alt_outlined,
+                color: AppColors.textPrimary,
+              ),
+              onPressed: () {},
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            _buildFilters(),
+            Expanded(
+              child: Stack(
+                children: [
+                  GoogleMap(
+                    initialCameraPosition: _initialPosition,
+                    zoomControlsEnabled: false,
+                    myLocationEnabled: _hasLocationPermission,
+                    myLocationButtonEnabled: _hasLocationPermission,
+                    markers: _createMarkers(),
+                  ),
+                  Positioned(
+                    bottom: AppDimens.md,
+                    left: AppDimens.md,
+                    right: AppDimens.md,
+                    child: _buildSummaryCard(),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(child: _buildTimelineList()),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildFilters() {
-    return Container(
-      color: const Color(0xFF020617),
+    return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppDimens.md,
         vertical: AppDimens.sm,
@@ -121,25 +125,29 @@ class _FinancialTimelineScreenState extends State<FinancialTimelineScreen> {
                   _selectedFilterIndex = index;
                 });
               },
-              child: Container(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
                 margin: const EdgeInsets.only(right: AppDimens.sm),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimens.lg,
+                  horizontal: AppDimens.md,
                   vertical: AppDimens.sm,
                 ),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? const Color(0xFF10B981)
-                      : const Color(0xFF1E293B),
-                  borderRadius: BorderRadius.circular(AppDimens.radiusXL),
+                      ? AppColors.primary
+                      : AppColors.surfaceGlass,
+                  borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                  border: Border.all(
+                    color: isSelected ? Colors.transparent : AppColors.hairline,
+                  ),
                 ),
                 child: Text(
                   _filters[index],
-                  style: AppStyles.bodyTextSecondary.copyWith(
-                    color: isSelected ? Colors.white : const Color(0xFF94A3B8),
-                    fontWeight: isSelected
-                        ? FontWeight.bold
-                        : FontWeight.normal,
+                  style: AppStyles.caption.copyWith(
+                    color: isSelected
+                        ? AppColors.onPrimary
+                        : AppColors.textSecondary,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
               ),
@@ -169,50 +177,32 @@ class _FinancialTimelineScreenState extends State<FinancialTimelineScreen> {
     return Container(
       padding: const EdgeInsets.all(AppDimens.md),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.circular(AppDimens.radiusL),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.5),
-            blurRadius: 10,
-            offset: const Offset(0, 5),
-          ),
-        ],
+        border: Border.all(color: AppColors.hairline),
+        boxShadow: AppColors.cardShadow,
       ),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(AppDimens.sm),
-            decoration: BoxDecoration(
-              color: const Color(0xFFE0F2F1),
-              borderRadius: BorderRadius.circular(AppDimens.radiusM),
-            ),
-            child: const Icon(
-              Icons.account_balance_wallet,
-              color: Color(0xFF10B981),
-            ),
+          FintechIconBadge(
+            icon: Icons.account_balance_wallet_rounded,
+            color: AppColors.primary,
+            size: 42,
+            iconSize: 20,
           ),
-          const SizedBox(width: AppDimens.md),
+          const SizedBox(width: AppDimens.s12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Pengeluaran Hari Ini',
-                  style: AppStyles.caption.copyWith(color: Colors.grey),
-                ),
-                Text(
-                  'Rp 185.000',
-                  style: AppStyles.heading3.copyWith(color: Colors.white),
-                ),
-                Text(
-                  '7 transaksi',
-                  style: AppStyles.caption.copyWith(color: Colors.grey),
-                ),
+                Text('Pengeluaran Hari Ini', style: AppStyles.caption),
+                const SizedBox(height: 2),
+                Text('Rp 185.000', style: AppStyles.figureMedium),
+                Text('7 transaksi', style: AppStyles.caption),
               ],
             ),
           ),
-          const Icon(Icons.show_chart, color: Color(0xFF10B981), size: 40),
+          Icon(Icons.show_chart_rounded, color: AppColors.primary, size: 32),
         ],
       ),
     );
@@ -223,38 +213,44 @@ class _FinancialTimelineScreenState extends State<FinancialTimelineScreen> {
       padding: const EdgeInsets.all(AppDimens.md),
       children: [
         Padding(
-          padding: const EdgeInsets.only(bottom: AppDimens.md),
-          child: Text(
-            'Hari Ini, 26 Agustus 2024',
-            style: AppStyles.heading3.copyWith(
-              color: Colors.white,
-              fontSize: 16,
-            ),
+          padding: const EdgeInsets.only(bottom: AppDimens.s12),
+          child: Text('Hari Ini, 26 Agustus 2024', style: AppStyles.heading3),
+        ),
+        Container(
+          decoration: BoxDecoration(
+            color: AppColors.surfaceSection,
+            borderRadius: BorderRadius.circular(AppDimens.radiusL),
           ),
-        ),
-        _buildTimelineItem(
-          '08:15',
-          'Kopi Kenangan',
-          'Makanan & Minuman',
-          '-25.000',
-          Icons.coffee,
-          Colors.orange,
-        ),
-        _buildTimelineItem(
-          '11:42',
-          'Superindo Supermarket',
-          'Belanja',
-          '-85.000',
-          Icons.shopping_cart,
-          Colors.green,
-        ),
-        _buildTimelineItem(
-          '15:20',
-          'SPBU Pertamina',
-          'Transportasi',
-          '-75.000',
-          Icons.local_gas_station,
-          Colors.purple,
+          child: Column(
+            children: [
+              _buildTimelineItem(
+                '08:15',
+                'Kopi Kenangan',
+                'Makanan & Minuman',
+                '-Rp 25.000',
+                Icons.coffee_rounded,
+                const Color(0xFFF59E0B),
+              ),
+              const FintechHairlineDivider(indent: 66),
+              _buildTimelineItem(
+                '11:42',
+                'Superindo Supermarket',
+                'Belanja',
+                '-Rp 85.000',
+                Icons.shopping_cart_rounded,
+                AppColors.positive,
+              ),
+              const FintechHairlineDivider(indent: 66),
+              _buildTimelineItem(
+                '15:20',
+                'SPBU Pertamina',
+                'Transportasi',
+                '-Rp 75.000',
+                Icons.local_gas_station_rounded,
+                const Color(0xFF8B5CF6),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -268,63 +264,60 @@ class _FinancialTimelineScreenState extends State<FinancialTimelineScreen> {
     IconData icon,
     Color color,
   ) {
-    return GestureDetector(
+    return InkWell(
       onTap: () {
         Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (context) => const TransactionMapDetailScreen(),
-          ),
+          AppMotion.route(const TransactionMapDetailScreen()),
         );
       },
+      borderRadius: BorderRadius.circular(AppDimens.radiusL),
       child: Padding(
-        padding: const EdgeInsets.only(bottom: AppDimens.md),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppDimens.md,
+          vertical: AppDimens.s12,
+        ),
         child: Row(
           children: [
-            Text(time, style: AppStyles.caption.copyWith(color: Colors.grey)),
-            const SizedBox(width: AppDimens.sm),
-            Container(
-              width: 10,
-              height: 10,
-              decoration: BoxDecoration(
-                color: color.withOpacity(0.5),
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: AppDimens.sm),
-            Container(
-              padding: const EdgeInsets.all(AppDimens.sm),
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              child: Icon(icon, color: Colors.white, size: 20),
-            ),
-            const SizedBox(width: AppDimens.md),
+            SizedBox(width: 38, child: Text(time, style: AppStyles.metaMono)),
+            const SizedBox(width: AppDimens.xs),
+            FintechIconBadge(icon: icon, color: color, size: 38, iconSize: 18),
+            const SizedBox(width: AppDimens.s12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     title,
-                    style: AppStyles.bodyText.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
+                    style: AppStyles.bodyMedium.copyWith(
+                      fontWeight: FontWeight.w600,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   Text(
                     category,
-                    style: AppStyles.caption.copyWith(color: Colors.grey),
+                    style: AppStyles.caption,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
+            const SizedBox(width: AppDimens.sm),
             Text(
               amount,
-              style: AppStyles.bodyText.copyWith(
-                color: Colors.red,
-                fontWeight: FontWeight.bold,
+              style: AppStyles.figureCompact.copyWith(
+                color: AppColors.negative,
+                fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(width: AppDimens.sm),
-            const Icon(Icons.chevron_right, color: Colors.grey),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: AppColors.textMuted,
+              size: 18,
+            ),
           ],
         ),
       ),

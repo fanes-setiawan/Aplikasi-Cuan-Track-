@@ -1,18 +1,25 @@
-import 'package:cuan_track/core/utils/app_sizes.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+
+import '../../../../core/constants/app_dimens.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_styles.dart';
-import '../../../../core/widgets/custom_button.dart';
 import '../../../../core/utils/app_helpers.dart';
+import '../../../../core/widgets/custom_button.dart';
 import '../../domain/entities/savings_category_entity.dart';
 import '../bloc/savings_category_bloc.dart';
 import '../bloc/savings_category_event.dart';
 
 class AddSavingsCategorySheet extends StatefulWidget {
   final SavingsCategoryEntity? category;
-  const AddSavingsCategorySheet({super.key, this.category});
+  final String? userIdOverride;
+
+  const AddSavingsCategorySheet({
+    super.key,
+    this.category,
+    this.userIdOverride,
+  });
 
   @override
   State<AddSavingsCategorySheet> createState() =>
@@ -22,7 +29,7 @@ class AddSavingsCategorySheet extends StatefulWidget {
 class _AddSavingsCategorySheetState extends State<AddSavingsCategorySheet> {
   final TextEditingController _nameController = TextEditingController();
   IconData _selectedIcon = Icons.savings;
-  Color _selectedColor = const Color(0xFF27AE60);
+  Color _selectedColor = AppColors.primary;
 
   @override
   void initState() {
@@ -30,11 +37,21 @@ class _AddSavingsCategorySheetState extends State<AddSavingsCategorySheet> {
     if (widget.category != null) {
       _nameController.text = widget.category!.name;
       _selectedIcon = AppHelpers.getCategoryIcon(widget.category!.iconName);
-      _selectedColor = Color(int.parse(widget.category!.colorHex));
+      try {
+        _selectedColor = Color(int.parse(widget.category!.colorHex));
+      } catch (_) {
+        _selectedColor = AppColors.primary;
+      }
     }
   }
 
-  final List<IconData> _icons = [
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  final List<IconData> _icons = const [
     Icons.savings,
     Icons.flight_takeoff,
     Icons.laptop_mac,
@@ -51,17 +68,17 @@ class _AddSavingsCategorySheetState extends State<AddSavingsCategorySheet> {
     Icons.sports_esports,
   ];
 
-  final List<Color> _colors = [
-    const Color(0xFF27AE60),
-    const Color(0xFF2563EB),
-    const Color(0xFFEF4444),
-    const Color(0xFFF59E0B),
-    const Color(0xFF8B5CF6),
-    const Color(0xFF4F46E5),
-    const Color(0xFFEC4899),
-    const Color(0xFF14B8A6),
-    const Color(0xFFF97316),
-    const Color(0xFF64748B),
+  final List<Color> _colors = const [
+    Color(0xFF10B981),
+    Color(0xFF3B82F6),
+    Color(0xFFEF5350),
+    Color(0xFFF59E0B),
+    Color(0xFF8B5CF6),
+    Color(0xFF4F46E5),
+    Color(0xFFEC4899),
+    Color(0xFF14B8A6),
+    Color(0xFFF97316),
+    Color(0xFF64748B),
   ];
 
   String _getIconName(IconData icon) {
@@ -84,43 +101,42 @@ class _AddSavingsCategorySheetState extends State<AddSavingsCategorySheet> {
 
   @override
   Widget build(BuildContext context) {
+    final isEdit = widget.category != null;
+
     return Container(
-      height: MediaQuery.of(context).size.height * 0.85,
+      height: MediaQuery.of(context).size.height * 0.82,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceCard,
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppSizes.radius32),
+          top: Radius.circular(AppDimens.radiusXL),
         ),
+        border: Border(top: BorderSide(color: AppColors.hairline)),
       ),
       child: Column(
         children: [
-          SizedBox(height: AppSizes.paddingV12),
+          const SizedBox(height: AppDimens.s12),
           Container(
-            width: 40,
-            height: AppSizes.paddingV4,
+            width: 36,
+            height: 4,
             decoration: BoxDecoration(
-              color: AppColors.divider,
+              color: AppColors.surfaceElevated,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
-          SizedBox(height: AppSizes.paddingV12),
+          const SizedBox(height: AppDimens.sm),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: AppSizes.padding16),
+            padding: const EdgeInsets.symmetric(horizontal: AppDimens.md),
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.close, color: AppColors.textPrimary),
+                  icon: Icon(Icons.close_rounded, color: AppColors.textPrimary),
                   onPressed: () => Navigator.pop(context),
                 ),
                 Expanded(
                   child: Center(
                     child: Text(
-                      widget.category != null
-                          ? 'Edit Tujuan'
-                          : 'Tambah Tujuan Nabung',
-                      style: AppStyles.heading2.copyWith(
-                        fontSize: AppSizes.font18,
-                      ),
+                      isEdit ? 'Edit Tujuan Nabung' : 'Tambah Tujuan Nabung',
+                      style: AppStyles.heading3,
                     ),
                   ),
                 ),
@@ -128,45 +144,45 @@ class _AddSavingsCategorySheetState extends State<AddSavingsCategorySheet> {
               ],
             ),
           ),
-          SizedBox(height: AppSizes.paddingV24),
+          Divider(height: 1, color: AppColors.hairline),
           Expanded(
             child: SingleChildScrollView(
-              padding: EdgeInsets.symmetric(horizontal: AppSizes.padding24),
+              padding: const EdgeInsets.all(AppDimens.screenHorizontal),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Nama Tujuan',
+                    'NAMA TUJUAN',
                     style: AppStyles.caption.copyWith(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.9,
                     ),
                   ),
-                  SizedBox(height: AppSizes.paddingV12),
+                  const SizedBox(height: AppDimens.sm),
                   TextField(
                     controller: _nameController,
-                    decoration: InputDecoration(
-                      hintText: 'Misal: Beli Laptop Baru',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppSizes.radius16),
-                      ),
+                    style: AppStyles.bodyText,
+                    decoration: const InputDecoration(
+                      hintText: 'Misal: Beli Laptop Baru, Liburan...',
                     ),
                   ),
-                  SizedBox(height: AppSizes.paddingV32),
+                  const SizedBox(height: AppDimens.lg),
                   Text(
-                    'Pilih Ikon',
+                    'PILIH IKON',
                     style: AppStyles.caption.copyWith(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.9,
                     ),
                   ),
-                  SizedBox(height: AppSizes.paddingV16),
+                  const SizedBox(height: AppDimens.s12),
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 5,
-                          mainAxisSpacing: 12,
-                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 10,
+                          crossAxisSpacing: 10,
                         ),
                     itemCount: _icons.length,
                     itemBuilder: (context, index) {
@@ -174,110 +190,92 @@ class _AddSavingsCategorySheetState extends State<AddSavingsCategorySheet> {
                       final isSelected = _selectedIcon == icon;
                       return GestureDetector(
                         onTap: () => setState(() => _selectedIcon = icon),
-                        child: Container(
+                        child: AnimatedContainer(
+                          duration: AppDimens.durationFast,
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? AppColors.primary
-                                : Colors.white,
+                                ? _selectedColor.withValues(alpha: 0.2)
+                                : AppColors.surfaceElevated,
                             borderRadius: BorderRadius.circular(
-                              AppSizes.radius16,
+                              AppDimens.radiusM,
                             ),
                             border: Border.all(
                               color: isSelected
-                                  ? Colors.transparent
-                                  : AppColors.divider,
+                                  ? _selectedColor
+                                  : AppColors.hairline,
+                              width: isSelected ? 1.5 : 1,
                             ),
                           ),
                           child: Icon(
                             icon,
                             color: isSelected
-                                ? Colors.white
+                                ? _selectedColor
                                 : AppColors.textSecondary,
+                            size: 22,
                           ),
                         ),
                       );
                     },
                   ),
-                  SizedBox(height: AppSizes.paddingV32),
+                  const SizedBox(height: AppDimens.lg),
                   Text(
-                    'Pilih Warna',
+                    'PILIH WARNA',
                     style: AppStyles.caption.copyWith(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.9,
                     ),
                   ),
-                  SizedBox(height: AppSizes.paddingV16),
+                  const SizedBox(height: AppDimens.s12),
                   Wrap(
                     spacing: 12,
                     runSpacing: 12,
                     children: _colors.map((color) {
-                      final isSelected = _selectedColor == color;
+                      final isSelected =
+                          _selectedColor.toARGB32() == color.toARGB32();
                       return GestureDetector(
                         onTap: () => setState(() => _selectedColor = color),
                         child: Container(
-                          width: 40,
-                          height: 40,
+                          width: 38,
+                          height: 38,
                           decoration: BoxDecoration(
                             color: color,
                             shape: BoxShape.circle,
                             border: isSelected
-                                ? Border.all(color: Colors.black, width: 2)
+                                ? Border.all(color: Colors.white, width: 2.5)
                                 : null,
                           ),
                           child: isSelected
                               ? const Icon(
-                                  Icons.check,
+                                  Icons.check_rounded,
                                   color: Colors.white,
-                                  size: 20,
+                                  size: 18,
                                 )
                               : null,
                         ),
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 48),
+                  const SizedBox(height: AppDimens.xl),
                   CustomButton(
-                    text: widget.category != null
-                        ? 'Update Tujuan'
-                        : 'Simpan Tujuan',
-                    onPressed: () {
-                      final user = FirebaseAuth.instance.currentUser;
-                      if (user == null || _nameController.text.isEmpty) return;
-
-                      final colorHex =
-                          '0xFF${_selectedColor.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
-
-                      final category = SavingsCategoryEntity(
-                        id: widget.category?.id ?? '',
-                        userId: user.uid,
-                        name: _nameController.text.trim(),
-                        iconName: _getIconName(_selectedIcon),
-                        colorHex: colorHex,
-                      );
-
-                      if (widget.category != null) {
-                        context.read<SavingsCategoryBloc>().add(
-                          UpdateSavingsCategory(category),
-                        );
-                      } else {
-                        context.read<SavingsCategoryBloc>().add(
-                          AddSavingsCategory(category),
-                        );
-                      }
-
-                      Navigator.pop(context);
-                    },
+                    text: isEdit ? 'Update Tujuan' : 'Simpan Tujuan',
+                    usePill: true,
+                    height: AppDimens.buttonHeightL,
+                    gradient: AppColors.primaryButtonGradient,
+                    onPressed: _submitCategory,
                   ),
-                  if (widget.category != null) ...[
-                    SizedBox(height: AppSizes.paddingV16),
+                  if (isEdit) ...[
+                    const SizedBox(height: AppDimens.s12),
                     SizedBox(
                       width: double.infinity,
                       child: TextButton(
                         onPressed: () {
-                          final user = FirebaseAuth.instance.currentUser;
-                          if (user != null) {
+                          final userId =
+                              widget.userIdOverride ??
+                              FirebaseAuth.instance.currentUser?.uid;
+                          if (userId != null) {
                             context.read<SavingsCategoryBloc>().add(
                               DeleteSavingsCategory(
-                                user.uid,
+                                userId,
                                 widget.category!.id,
                               ),
                             );
@@ -286,12 +284,14 @@ class _AddSavingsCategorySheetState extends State<AddSavingsCategorySheet> {
                         },
                         child: Text(
                           'Hapus Tujuan',
-                          style: TextStyle(color: Colors.red),
+                          style: AppStyles.bodyMedium.copyWith(
+                            color: AppColors.negative,
+                          ),
                         ),
                       ),
                     ),
                   ],
-                  SizedBox(height: AppSizes.paddingV32),
+                  const SizedBox(height: AppDimens.md),
                 ],
               ),
             ),
@@ -299,5 +299,40 @@ class _AddSavingsCategorySheetState extends State<AddSavingsCategorySheet> {
         ],
       ),
     );
+  }
+
+  void _submitCategory() {
+    final trimmed = _nameController.text.trim();
+    if (trimmed.isEmpty) {
+      AppHelpers.showSnackBar(
+        context,
+        'Nama tujuan tidak boleh kosong',
+        isError: true,
+      );
+      return;
+    }
+
+    final userId =
+        widget.userIdOverride ?? FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null) return;
+
+    final colorHex =
+        '0xFF${_selectedColor.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+
+    final category = SavingsCategoryEntity(
+      id: widget.category?.id ?? '',
+      userId: userId,
+      name: trimmed,
+      iconName: _getIconName(_selectedIcon),
+      colorHex: colorHex,
+    );
+
+    if (widget.category != null) {
+      context.read<SavingsCategoryBloc>().add(UpdateSavingsCategory(category));
+    } else {
+      context.read<SavingsCategoryBloc>().add(AddSavingsCategory(category));
+    }
+
+    Navigator.pop(context);
   }
 }

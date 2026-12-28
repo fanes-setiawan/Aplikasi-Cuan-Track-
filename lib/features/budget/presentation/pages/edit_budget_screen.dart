@@ -1,31 +1,43 @@
-import 'package:cuan_track/core/utils/app_sizes.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:intl/intl.dart';
-import '../../domain/entities/budget_entity.dart';
-import '../bloc/edit_budget_bloc.dart';
-import '../bloc/edit_budget_event.dart';
-import '../bloc/edit_budget_state.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_styles.dart';
-import '../../../../core/constants/app_dimens.dart';
 import 'package:cuan_track/features/category/domain/entities/category_entity.dart';
 import 'package:cuan_track/features/category/presentation/bloc/category_bloc.dart';
 import 'package:cuan_track/features/category/presentation/bloc/category_event.dart';
 import 'package:cuan_track/features/category/presentation/bloc/category_state.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
+
+import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_styles.dart';
 import '../../../../core/utils/app_helpers.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/custom_button.dart';
+import '../../../../core/widgets/fintech_components.dart';
+import '../../domain/entities/budget_entity.dart';
+import '../bloc/edit_budget_bloc.dart';
+import '../bloc/edit_budget_event.dart';
+import '../bloc/edit_budget_state.dart';
 
 class EditBudgetScreen extends StatefulWidget {
   final BudgetEntity budget;
+  final bool autoLoad;
+  final String? userIdOverride;
 
-  const EditBudgetScreen({super.key, required this.budget});
+  const EditBudgetScreen({
+    super.key,
+    required this.budget,
+    this.autoLoad = true,
+    this.userIdOverride,
+  });
 
   @override
   State<EditBudgetScreen> createState() => _EditBudgetScreenState();
 }
 
 class _EditBudgetScreenState extends State<EditBudgetScreen> {
+  static const List<String> _periods = ['Mingguan', 'Bulanan', 'Tahunan'];
+
   late String _selectedPeriod;
   late bool _remindMe;
   CategoryEntity? _selectedCategory;
@@ -44,7 +56,9 @@ class _EditBudgetScreenState extends State<EditBudgetScreen> {
   @override
   void initState() {
     super.initState();
-    _selectedPeriod = widget.budget.period;
+    _selectedPeriod = _periods.contains(widget.budget.period)
+        ? widget.budget.period
+        : 'Bulanan';
     _remindMe = widget.budget.remindMe;
 
     if (widget.budget.amount == widget.budget.amount.toInt()) {
@@ -53,414 +67,348 @@ class _EditBudgetScreenState extends State<EditBudgetScreen> {
       _rawAmount = widget.budget.amount.toString();
     }
 
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      context.read<CategoryBloc>().add(LoadCategories(user.uid));
+    if (widget.autoLoad) {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        context.read<CategoryBloc>().add(LoadCategories(user.uid));
+      }
     }
+  }
+
+  CategoryEntity? _resolveCategory(List<CategoryEntity> expenseCategories) {
+    if (_selectedCategory != null) return _selectedCategory;
+    if (expenseCategories.isEmpty) return null;
+    for (final c in expenseCategories) {
+      if (c.name == widget.budget.categoryName) return c;
+    }
+    return expenseCategories.first;
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF020617),
-      appBar: AppBar(
+    Theme.of(context);
+    final isLight = AppColors.isLight;
+    return AppCanvasBackground(
+      child: Scaffold(
         backgroundColor: Colors.transparent,
-        elevation: 0,
-        leadingWidth: 80,
-        leading: GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: Container(
-            margin: EdgeInsets.all(AppSizes.padding8),
-            decoration: const BoxDecoration(
-              color: Color(0xFF0F172A),
-              shape: BoxShape.circle,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          leading: IconButton(
+            icon: Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: AppColors.textPrimary,
+              size: AppDimens.iconM,
             ),
-            child: const Icon(Icons.chevron_left, color: Colors.white),
+            onPressed: () => Navigator.pop(context),
           ),
+          centerTitle: true,
+          title: Text('Edit Anggaran', style: AppStyles.heading3),
         ),
-        centerTitle: true,
-        title: Text(
-          'Edit Anggaran',
-          style: AppStyles.heading2.copyWith(
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
-          ),
-        ),
-      ),
-      body: BlocConsumer<EditBudgetBloc, EditBudgetState>(
-        listener: (context, state) {
-          if (state is EditBudgetSuccess) {
-            AppHelpers.showSnackBar(context, 'Anggaran berhasil diperbarui!');
-            Navigator.pop(context);
-          } else if (state is EditBudgetError) {
-            AppHelpers.showSnackBar(
-              context,
-              'Gagal: ${state.message}',
-              isError: true,
-            );
-          }
-        },
-        builder: (context, state) {
-          return Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDimens.lg,
-                    vertical: AppDimens.md,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'KATEGORI',
-                        style: AppStyles.caption.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: const Color(0xFF94A3B8),
-                        ),
-                      ),
-                      SizedBox(height: AppSizes.paddingV8),
-                      BlocConsumer<CategoryBloc, CategoryState>(
-                        listener: (context, catState) {
-                          if (catState is CategoryLoaded &&
-                              _selectedCategory == null) {
-                            final expenseCategories = catState.categories
-                                .where((c) => c.type == 'expense')
-                                .toList();
-                            try {
-                              _selectedCategory = expenseCategories.firstWhere(
-                                (c) => c.name == widget.budget.categoryName,
-                              );
-                            } catch (e) {
-                              if (expenseCategories.isNotEmpty) {
-                                _selectedCategory = expenseCategories.first;
-                              }
-                            }
-                            setState(() {});
-                          }
-                        },
-                        builder: (context, catState) {
-                          if (catState is CategoryLoading ||
-                              catState is CategoryInitial) {
-                            return _buildSelectionContainer(
-                              child: Center(
-                                child: Padding(
-                                  padding: EdgeInsets.all(AppSizes.padding8),
-                                  child: CircularProgressIndicator(),
-                                ),
-                              ),
-                            );
-                          } else if (catState is CategoryLoaded) {
-                            final expenseCategories = catState.categories
-                                .where((c) => c.type == 'expense')
-                                .toList();
-
-                            if (expenseCategories.isEmpty) {
-                              return _buildSelectionContainer(
-                                child: Padding(
-                                  padding: EdgeInsets.symmetric(
-                                    vertical: AppSizes.paddingV8,
+        body: BlocConsumer<EditBudgetBloc, EditBudgetState>(
+          listener: (context, state) {
+            if (state is EditBudgetSuccess) {
+              AppHelpers.showSnackBar(context, 'Anggaran berhasil diperbarui!');
+              Navigator.pop(context);
+            } else if (state is EditBudgetError) {
+              AppHelpers.showSnackBar(
+                context,
+                'Gagal: ${state.message}',
+                isError: true,
+              );
+            }
+          },
+          builder: (context, state) {
+            return Column(
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppDimens.screenHorizontal,
+                      AppDimens.sm,
+                      AppDimens.screenHorizontal,
+                      AppDimens.lg,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        GestureDetector(
+                          onTap: _showNumericKeypadBottomSheet,
+                          child: FintechHeroCard(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppDimens.s20,
+                              vertical: AppDimens.lg,
+                            ),
+                            gradient: isLight
+                                ? AppColors.heroBalanceGradient
+                                : AppColors.cardTonalGradient,
+                            child: Column(
+                              children: [
+                                Text(
+                                  'BATAS ANGGARAN',
+                                  style: AppStyles.caption.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    letterSpacing: 1.3,
+                                    color: AppColors.textSecondary,
                                   ),
+                                ),
+                                const SizedBox(height: AppDimens.sm),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.baseline,
+                                    textBaseline: TextBaseline.alphabetic,
+                                    children: [
+                                      Text(
+                                        'Rp',
+                                        style: AppStyles.figureLarge.copyWith(
+                                          color: isLight
+                                              ? AppColors.heroTextPrimary
+                                              : AppColors.primary,
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppDimens.sm),
+                                      Text(
+                                        _formattedAmount,
+                                        style: AppStyles.figureHero.copyWith(
+                                          color: isLight
+                                              ? AppColors.heroTextPrimary
+                                              : AppColors.primary,
+                                          fontSize: 40,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: AppDimens.sm),
+                                Text(
+                                  'Ketuk untuk mengubah nominal',
+                                  style: AppStyles.caption.copyWith(
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: AppDimens.lg),
+                        Text(
+                          'KATEGORI',
+                          style: AppStyles.caption.copyWith(
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.0,
+                          ),
+                        ),
+                        const SizedBox(height: AppDimens.sm),
+                        BlocBuilder<CategoryBloc, CategoryState>(
+                          builder: (context, catState) {
+                            if (catState is CategoryLoading ||
+                                catState is CategoryInitial) {
+                              return FintechCard(
+                                radius: AppDimens.radiusM,
+                                child: Center(
+                                  child: CircularProgressIndicator(
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              );
+                            } else if (catState is CategoryLoaded) {
+                              final expenseCategories = catState.categories
+                                  .where((c) => c.type == 'expense')
+                                  .toList();
+
+                              if (expenseCategories.isEmpty) {
+                                return FintechCard(
+                                  radius: AppDimens.radiusM,
                                   child: Text(
-                                    "Belum ada kategori pengeluaran",
-                                    style: AppStyles.bodyText,
+                                    widget.budget.categoryName,
+                                    style: AppStyles.bodyMedium,
+                                  ),
+                                );
+                              }
+
+                              final activeCategory = _resolveCategory(
+                                expenseCategories,
+                              );
+                              _selectedCategory = activeCategory;
+
+                              return FintechCard(
+                                radius: AppDimens.radiusM,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppDimens.md,
+                                  vertical: 4,
+                                ),
+                                child: DropdownButtonHideUnderline(
+                                  child: DropdownButton<CategoryEntity>(
+                                    value: activeCategory,
+                                    dropdownColor: AppColors.surfaceElevated,
+                                    isExpanded: true,
+                                    icon: Icon(
+                                      Icons.keyboard_arrow_down_rounded,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                    items: expenseCategories.map((cat) {
+                                      return DropdownMenuItem<CategoryEntity>(
+                                        value: cat,
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              _getIconForName(cat.iconName),
+                                              color: AppColors.primary,
+                                              size: 20,
+                                            ),
+                                            const SizedBox(
+                                              width: AppDimens.s12,
+                                            ),
+                                            Text(
+                                              cat.name,
+                                              style: AppStyles.bodyMedium,
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    }).toList(),
+                                    onChanged: (val) {
+                                      if (val != null) {
+                                        setState(() => _selectedCategory = val);
+                                      }
+                                    },
                                   ),
                                 ),
                               );
                             }
-
-                            return _buildSelectionContainer(
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<CategoryEntity>(
-                                  value: _selectedCategory,
-                                  dropdownColor: const Color(0xFF0F172A),
-                                  isExpanded: true,
-                                  icon: const Icon(
-                                    Icons.keyboard_arrow_down,
-                                    color: Color(0xFF94A3B8),
-                                  ),
-                                  items: expenseCategories.map((
-                                    CategoryEntity cat,
-                                  ) {
-                                    return DropdownMenuItem<CategoryEntity>(
-                                      value: cat,
-                                      child: Row(
-                                        children: [
-                                          Icon(
-                                            _getIconForName(cat.iconName),
-                                            color: const Color(0xFF27AE60),
-                                            size: 24,
-                                          ),
-                                          SizedBox(width: AppSizes.padding12),
-                                          Text(
-                                            cat.name,
-                                            style: AppStyles.bodyText.copyWith(
-                                              fontWeight: FontWeight.w600,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  }).toList(),
-                                  onChanged: (val) {
-                                    if (val != null) {
-                                      setState(() {
-                                        _selectedCategory = val;
-                                      });
-                                    }
-                                  },
-                                ),
-                              ),
-                            );
-                          }
-                          return const SizedBox.shrink();
-                        },
-                      ),
-                      SizedBox(height: AppSizes.paddingV24),
-                      Text(
-                        'BATAS ANGGARAN',
-                        style: AppStyles.caption.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: const Color(0xFF94A3B8),
+                            return const SizedBox.shrink();
+                          },
                         ),
-                      ),
-                      SizedBox(height: AppSizes.paddingV8),
-                      _buildSelectionContainer(
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.money,
-                              color: Color(0xFF27AE60),
-                              size: 24,
-                            ),
-                            SizedBox(width: AppSizes.padding12),
-                            Expanded(
-                              child: GestureDetector(
-                                onTap: () {
-                                  _showNumericKeypadBottomSheet();
-                                },
-                                child: Row(
-                                  children: [
-                                    Text(
-                                      'Rp ',
-                                      style: AppStyles.heading2.copyWith(
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                    Text(
-                                      _formattedAmount,
-                                      style: AppStyles.heading2.copyWith(
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(height: AppSizes.paddingV24),
-                      Text(
-                        'PERIODE',
-                        style: AppStyles.caption.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      SizedBox(height: AppSizes.paddingV8),
-                      _buildSelectionContainer(
-                        child: DropdownButtonHideUnderline(
-                          child: DropdownButton<String>(
-                            value: _selectedPeriod.isEmpty
-                                ? 'Bulanan'
-                                : _selectedPeriod,
-                            dropdownColor: const Color(0xFF0F172A),
-                            isExpanded: true,
-                            icon: const Icon(
-                              Icons.keyboard_arrow_down,
-                              color: Color(0xFF94A3B8),
-                            ),
-                            items: ['Mingguan', 'Bulanan', 'Tahunan'].map((
-                              String period,
-                            ) {
-                              return DropdownMenuItem<String>(
-                                value: period,
-                                child: Row(
-                                  children: [
-                                    const Icon(
-                                      Icons.calendar_month_outlined,
-                                      color: Color(0xFF27AE60),
-                                      size: 24,
-                                    ),
-                                    SizedBox(width: AppSizes.padding12),
-                                    Text(
-                                      period,
-                                      style: AppStyles.bodyText.copyWith(
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            }).toList(),
-                            onChanged: (val) {
-                              if (val != null) {
-                                setState(() {
-                                  _selectedPeriod = val;
-                                });
-                              }
-                            },
+                        const SizedBox(height: AppDimens.lg),
+                        Text(
+                          'PERIODE',
+                          style: AppStyles.caption.copyWith(
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.0,
                           ),
                         ),
-                      ),
-                      SizedBox(height: AppSizes.paddingV24),
-                      _buildSelectionContainer(
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: const Color(
-                                  0xFF10B981,
-                                ).withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(
-                                  AppSizes.radius12,
+                        const SizedBox(height: AppDimens.sm),
+                        FintechSegmentedControl(
+                          labels: _periods,
+                          selectedIndex: _periods.indexOf(_selectedPeriod),
+                          onChanged: (idx) {
+                            setState(() => _selectedPeriod = _periods[idx]);
+                          },
+                        ),
+                        const SizedBox(height: AppDimens.lg),
+                        FintechCard(
+                          radius: AppDimens.radiusL,
+                          child: Row(
+                            children: [
+                              FintechIconBadge(
+                                icon: Icons.notifications_active_outlined,
+                                color: AppColors.primary,
+                                size: 40,
+                                iconSize: 20,
+                              ),
+                              const SizedBox(width: AppDimens.s12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Ingatkan Saya',
+                                      style: AppStyles.bodyMedium,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      'Beritahu saat mencapai 80% limit',
+                                      style: AppStyles.caption,
+                                    ),
+                                  ],
                                 ),
                               ),
-                              child: const Icon(
-                                Icons.notifications_active,
-                                color: Color(0xFF27AE60),
+                              Switch(
+                                value: _remindMe,
+                                onChanged: (val) =>
+                                    setState(() => _remindMe = val),
+                                activeThumbColor: AppColors.onPrimary,
+                                activeTrackColor: AppColors.primary,
                               ),
-                            ),
-                            SizedBox(width: AppSizes.padding16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Ingatkan Saya',
-                                    style: AppStyles.bodyText.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Beritahu saat mencapai 80% limit',
-                                    style: AppStyles.caption.copyWith(
-                                      fontSize: AppSizes.font12,
-                                      color: const Color(0xFF94A3B8),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Switch(
-                              value: _remindMe,
-                              onChanged: (val) {
-                                setState(() {
-                                  _remindMe = val;
-                                });
-                              },
-                              activeThumbColor: Colors.white,
-                              activeTrackColor: const Color(0xFF27AE60),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 48),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppDimens.lg,
-                  vertical: AppDimens.md,
-                ),
-                child: Column(
-                  children: [
-                    SizedBox(
-                      width: double.infinity,
-                      height: 56,
-                      child: ElevatedButton(
-                        onPressed: state is EditBudgetLoading
-                            ? null
-                            : _saveBudget,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF27AE60),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              AppSizes.radius16,
-                            ),
-                          ),
-                          elevation: 0,
-                        ),
-                        child: state is EditBudgetLoading
-                            ? SizedBox(
-                                width: AppSizes.padding24,
-                                height: AppSizes.paddingV24,
-                                child: CircularProgressIndicator(
-                                  color: Colors.white,
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppDimens.screenHorizontal,
+                      AppDimens.sm,
+                      AppDimens.screenHorizontal,
+                      AppDimens.md,
+                    ),
+                    child: Column(
+                      children: [
+                        if (state is EditBudgetLoading)
+                          SizedBox(
+                            width: double.infinity,
+                            height: AppDimens.buttonHeightL,
+                            child: ElevatedButton(
+                              onPressed: null,
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary.withValues(
+                                  alpha: 0.6,
                                 ),
-                              )
-                            : Text(
-                                'Simpan Perubahan',
-                                style: AppStyles.bodyText.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: AppSizes.font16,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    AppDimens.radiusPill,
+                                  ),
                                 ),
                               ),
-                      ),
-                    ),
-                    SizedBox(height: AppSizes.paddingV16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text(
-                          'Batal',
-                          style: AppStyles.bodyText.copyWith(
-                            color: const Color(0xFF94A3B8),
-                            fontWeight: FontWeight.bold,
-                            fontSize: AppSizes.font16,
+                              child: SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  color: AppColors.onPrimary,
+                                  strokeWidth: 2.5,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          CustomButton(
+                            text: 'Simpan Perubahan',
+                            usePill: true,
+                            height: AppDimens.buttonHeightL,
+                            gradient: AppColors.primaryButtonGradient,
+                            onPressed: _saveBudget,
+                          ),
+                        const SizedBox(height: AppDimens.sm),
+                        SizedBox(
+                          width: double.infinity,
+                          child: TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: Text(
+                              'Batal',
+                              style: AppStyles.bodyMedium.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
-                    SizedBox(height: AppSizes.paddingV24),
-                  ],
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
-    );
-  }
-
-  Widget _buildSelectionContainer({required Widget child}) {
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: AppSizes.padding16,
-        vertical: AppSizes.paddingV12,
-      ),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(AppSizes.radius16),
-        border: Border.all(color: const Color(0xFF1E293B)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.01),
-            offset: const Offset(0, 2),
-            blurRadius: 4,
-          ),
-        ],
-      ),
-      child: child,
     );
   }
 
@@ -468,10 +416,10 @@ class _EditBudgetScreenState extends State<EditBudgetScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0F172A),
-      shape: RoundedRectangleBorder(
+      backgroundColor: AppColors.surfaceCard,
+      shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppSizes.radius24),
+          top: Radius.circular(AppDimens.radiusXL),
         ),
       ),
       builder: (context) {
@@ -481,34 +429,48 @@ class _EditBudgetScreenState extends State<EditBudgetScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  const SizedBox(height: AppDimens.s12),
+                  Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceElevated,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
                   Padding(
-                    padding: EdgeInsets.all(AppSizes.padding16),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.md,
+                      vertical: AppDimens.sm,
+                    ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const SizedBox(width: 48),
-                        Text(
-                          'Masukkan Nominal',
-                          style: AppStyles.heading3.copyWith(
-                            color: Colors.white,
-                          ),
-                        ),
+                        Text('Masukkan Nominal', style: AppStyles.heading3),
                         IconButton(
-                          icon: const Icon(
-                            Icons.check,
-                            color: Color(0xFF27AE60),
+                          icon: Icon(
+                            Icons.check_rounded,
+                            color: AppColors.primary,
                           ),
                           onPressed: () => Navigator.pop(context),
                         ),
                       ],
                     ),
                   ),
-                  Container(
-                    padding: EdgeInsets.all(AppSizes.padding24),
-                    alignment: Alignment.center,
-                    child: Text(
-                      'Rp $_formattedAmount',
-                      style: AppStyles.heading1.copyWith(color: Colors.white),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.lg,
+                      vertical: AppDimens.md,
+                    ),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'Rp $_formattedAmount',
+                        style: AppStyles.figureHero.copyWith(
+                          color: AppColors.primary,
+                        ),
+                      ),
                     ),
                   ),
                   _buildKeyboardRow(['1', '2', '3'], setModalState),
@@ -534,28 +496,26 @@ class _EditBudgetScreenState extends State<EditBudgetScreen> {
     return Expanded(
       child: InkWell(
         onTap: () {
-          setModalState(() {
-            _updateAmount(key);
-          });
+          setModalState(() => _updateAmount(key));
           setState(() {});
         },
         child: Container(
-          height: 60,
+          height: 58,
           decoration: BoxDecoration(
-            border: Border.all(color: const Color(0xFF1E293B), width: 0.5),
+            border: Border.all(color: AppColors.hairline, width: 0.5),
           ),
           child: Center(
             child: key == 'DEL'
-                ? const Icon(
+                ? Icon(
                     Icons.backspace_outlined,
-                    color: Color(0xFF94A3B8),
+                    color: AppColors.textSecondary,
                     size: 20,
                   )
                 : Text(
                     key,
-                    style: AppStyles.heading2.copyWith(
-                      fontWeight: FontWeight.normal,
-                      color: Colors.white,
+                    style: AppStyles.figureLarge.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textPrimary,
                     ),
                   ),
           ),
@@ -615,8 +575,9 @@ class _EditBudgetScreenState extends State<EditBudgetScreen> {
       return;
     }
 
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    final userId =
+        widget.userIdOverride ?? FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null) return;
 
     final updatedBudget = BudgetEntity(
       id: widget.budget.id,

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../../core/services/encryption_service.dart';
 import '../../domain/entities/debt_entity.dart';
 
 abstract class DebtRepository {
@@ -7,7 +8,13 @@ abstract class DebtRepository {
   Future<void> updateDebt(String userId, DebtEntity debt);
   Future<void> deleteDebt(String userId, String debtId);
   Future<void> addPaymentToDebt(String userId, String debtId, double amount);
-  Future<void> toggleInstallmentMonth(String userId, String debtId, int monthIndex, bool isPaid, double monthlyAmount);
+  Future<void> toggleInstallmentMonth(
+    String userId,
+    String debtId,
+    int monthIndex,
+    bool isPaid,
+    double monthlyAmount,
+  );
 }
 
 class FirestoreDebtRepositoryImpl implements DebtRepository {
@@ -74,19 +81,21 @@ class FirestoreDebtRepositoryImpl implements DebtRepository {
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) throw Exception("Debt not found!");
 
-      final paidAmount = (snapshot.data()?['paidAmount'] ?? 0).toDouble();
-      final totalAmount = (snapshot.data()?['amount'] ?? 0).toDouble();
+      final enc = EncryptionService.instance;
+      final paidAmount = enc.decryptDouble(snapshot.data()?['paidAmount']);
+      final totalAmount = enc.decryptDouble(snapshot.data()?['amount']);
       final isInstallment = snapshot.data()?['isInstallment'] ?? false;
       final totalMonths = (snapshot.data()?['installmentMonths'] ?? 0).toInt();
-      final paidMonthsList = (snapshot.data()?['paidInstallmentMonths'] as List? ?? [])
-          .map((e) => (e as num).toInt())
-          .toList();
+      final paidMonthsList =
+          (snapshot.data()?['paidInstallmentMonths'] as List? ?? [])
+              .map((e) => (e as num).toInt())
+              .toList();
 
       final newPaidAmount = paidAmount + amount;
       final isPaid = newPaidAmount >= totalAmount;
 
       final updates = <String, dynamic>{
-        'paidAmount': newPaidAmount,
+        'paidAmount': enc.encryptNum(newPaidAmount),
         'isPaid': isPaid,
       };
 
@@ -105,7 +114,8 @@ class FirestoreDebtRepositoryImpl implements DebtRepository {
           }
         }
 
-        final newPaidMonthsList = List<int>.from(paidMonthsList)..add(nextUnpaidMonthIndex);
+        final newPaidMonthsList = List<int>.from(paidMonthsList)
+          ..add(nextUnpaidMonthIndex);
         updates['paidInstallmentMonths'] = newPaidMonthsList;
 
         if (newPaidMonthsList.length >= totalMonths) {
@@ -135,12 +145,14 @@ class FirestoreDebtRepositoryImpl implements DebtRepository {
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) throw Exception("Debt not found!");
 
-      final paidAmount = (snapshot.data()?['paidAmount'] ?? 0).toDouble();
-      final totalAmount = (snapshot.data()?['amount'] ?? 0).toDouble();
+      final enc = EncryptionService.instance;
+      final paidAmount = enc.decryptDouble(snapshot.data()?['paidAmount']);
+      final totalAmount = enc.decryptDouble(snapshot.data()?['amount']);
       final totalMonths = (snapshot.data()?['installmentMonths'] ?? 0).toInt();
-      final paidMonthsList = (snapshot.data()?['paidInstallmentMonths'] as List? ?? [])
-          .map((e) => (e as num).toInt())
-          .toList();
+      final paidMonthsList =
+          (snapshot.data()?['paidInstallmentMonths'] as List? ?? [])
+              .map((e) => (e as num).toInt())
+              .toList();
 
       if (isPaid) {
         if (!paidMonthsList.contains(monthIndex)) {
@@ -159,11 +171,12 @@ class FirestoreDebtRepositoryImpl implements DebtRepository {
       if (newPaidAmount < 0) newPaidAmount = 0.0;
       if (newPaidAmount > totalAmount) newPaidAmount = totalAmount;
 
-      final isPaidOff = paidMonthsList.length >= totalMonths || newPaidAmount >= totalAmount;
+      final isPaidOff =
+          paidMonthsList.length >= totalMonths || newPaidAmount >= totalAmount;
 
       transaction.update(docRef, {
         'paidInstallmentMonths': paidMonthsList,
-        'paidAmount': newPaidAmount,
+        'paidAmount': enc.encryptNum(newPaidAmount),
         'isPaid': isPaidOff,
       });
     });

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 100" fill="none">
+  <defs>
+    <linearGradient id="upperGrad" x1="15%" y1="50%" x2="88%" y2="12%">
+      <stop offset="0%" stop-color="#047857" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+    <linearGradient id="lowerGrad" x1="88%" y1="88%" x2="15%" y2="50%">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+    <linearGradient id="innerGrad" x1="25%" y1="75%" x2="82%" y2="20%">
+      <stop offset="0%" stop-color="#6EE7B7" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+    <linearGradient id="hubGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#059669" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+  </defs>
+  <g transform="translate(8, 10) scale(0.8)">
+    <path d="M 78.598 70.625 A 33.500 33.500 0 0 1 18.782 47.663" stroke="url(#lowerGrad)" stroke-width="10.8" stroke-linecap="round" />
+    <path d="M 18.782 52.337 A 33.500 33.500 0 0 1 78.598 29.375" stroke="url(#upperGrad)" stroke-width="10.8" stroke-linecap="round" />
+    <path d="M 43.608 67.616 A 19.600 19.600 0 1 1 63.160 33.751" stroke="url(#innerGrad)" stroke-width="7.8" stroke-linecap="round" />
+    <circle cx="54.4" cy="50.0" r="6.6" fill="url(#hubGrad)" />
+  </g>
+  <text x="106" y="61" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="32" font-weight="700" letter-spacing="2.4">
+    <tspan fill="#0F172A">CUAN </tspan><tspan fill="#059669">TRACK</tspan>
+  </text>
+</svg>

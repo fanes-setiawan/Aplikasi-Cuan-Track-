@@ -3,7 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class PrivacyCubit extends Cubit<bool> {
   static const String _privacyKey = 'is_privacy_enabled';
-  
+
   PrivacyCubit() : super(false) {
     _loadPrivacyState();
   }

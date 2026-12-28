@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../../core/services/encryption_service.dart';
 import '../../domain/entities/savings_goal_entity.dart';
 import '../../domain/entities/savings_history_entity.dart';
 
@@ -91,15 +92,19 @@ class FirestoreSavingsRepositoryImpl implements SavingsRepository {
       final snapshot = await transaction.get(docRef);
       if (!snapshot.exists) throw Exception("Goal not found!");
 
-      final currentAmount = (snapshot.data()?['currentAmount'] ?? 0).toDouble();
-      final targetAmount = (snapshot.data()?['targetAmount'] ?? 0).toDouble();
+      final enc = EncryptionService.instance;
+      final currentAmount = enc.decryptDouble(
+        snapshot.data()?['currentAmount'],
+      );
+      final targetAmount = enc.decryptDouble(snapshot.data()?['targetAmount']);
       final newAmount = currentAmount + amount;
 
       final isAchieved = newAmount >= targetAmount;
-      final goalTitle = snapshot.data()?['title'] ?? 'Tabungan';
+      final goalTitle =
+          enc.decryptString(snapshot.data()?['title']) ?? 'Tabungan';
 
       transaction.update(docRef, {
-        'currentAmount': newAmount,
+        'currentAmount': enc.encryptNum(newAmount),
         'isAchieved': isAchieved,
       });
 
@@ -111,8 +116,8 @@ class FirestoreSavingsRepositoryImpl implements SavingsRepository {
 
       transaction.set(historyRef, {
         'goalId': goalId,
-        'goalTitle': goalTitle,
-        'amount': amount,
+        'goalTitle': enc.encryptString(goalTitle),
+        'amount': enc.encryptNum(amount),
         'date': FieldValue.serverTimestamp(),
       });
     });

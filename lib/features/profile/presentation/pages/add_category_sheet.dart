@@ -1,9 +1,9 @@
 // ignore_for_file: curly_braces_in_flow_control_structures
 
-import 'package:cuan_track/core/utils/app_sizes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../../../core/constants/app_dimens.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_styles.dart';
 import '../../../../core/widgets/custom_button.dart';
@@ -32,6 +32,12 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
     _selectedType = widget.initialType;
   }
 
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
   final List<IconData> _icons = [
     Icons.shopping_bag,
     Icons.directions_car,
@@ -57,173 +63,118 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return Container(
-      height: MediaQuery.of(context).size.height * 0.9,
+      height: MediaQuery.of(context).size.height * 0.88,
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppSizes.radius32),
+        color: AppColors.surfaceCard,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppDimens.radiusXL),
         ),
+        border: Border(top: BorderSide(color: AppColors.hairline)),
       ),
       child: Column(
         children: [
-          SizedBox(height: AppSizes.paddingV12),
+          const SizedBox(height: AppDimens.s12),
           Container(
             width: 40,
-            height: AppSizes.paddingV4,
+            height: 4,
             decoration: BoxDecoration(
-              color: AppColors.divider,
-              borderRadius: BorderRadius.circular(2),
+              color: AppColors.hairlineStrong,
+              borderRadius: BorderRadius.circular(AppDimens.radiusPill),
             ),
           ),
-          SizedBox(height: AppSizes.paddingV12),
+          const SizedBox(height: AppDimens.s12),
           Padding(
-            padding: EdgeInsets.symmetric(horizontal: AppSizes.padding16),
+            padding: const EdgeInsets.symmetric(horizontal: AppDimens.md),
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.close, color: AppColors.textPrimary),
+                  icon: Icon(Icons.close_rounded, color: AppColors.textPrimary),
                   onPressed: () => Navigator.pop(context),
                 ),
                 Expanded(
                   child: Center(
-                    child: Text(
-                      'Tambah Kategori',
-                      style: AppStyles.heading2.copyWith(
-                        fontSize: AppSizes.font18,
-                      ),
-                    ),
+                    child: Text('Tambah Kategori', style: AppStyles.heading3),
                   ),
                 ),
                 const SizedBox(width: 48),
               ],
             ),
           ),
-          SizedBox(height: AppSizes.paddingV24),
+          const SizedBox(height: AppDimens.md),
           Expanded(
             child: SingleChildScrollView(
-              padding: EdgeInsets.symmetric(horizontal: AppSizes.padding24),
+              padding: EdgeInsets.fromLTRB(
+                AppDimens.lg,
+                0,
+                AppDimens.lg,
+                MediaQuery.of(context).viewInsets.bottom + AppDimens.xl,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    'Jenis Kategori',
-                    style: AppStyles.caption.copyWith(
-                      fontWeight: FontWeight.bold,
+                  Text('Jenis Kategori', style: AppStyles.sectionLabel),
+                  const SizedBox(height: AppDimens.s12),
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceSection,
+                      borderRadius: BorderRadius.circular(AppDimens.radiusM),
                     ),
-                  ),
-                  SizedBox(height: AppSizes.paddingV12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () =>
-                              setState(() => _selectedType = 'expense'),
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                              vertical: AppSizes.paddingV12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _selectedType == 'expense'
-                                  ? const Color(0xFF27AE60)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(
-                                AppSizes.radius16,
-                              ),
-                              border: Border.all(
-                                color: _selectedType == 'expense'
-                                    ? Colors.transparent
-                                    : AppColors.divider,
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              'Pengeluaran',
-                              style: AppStyles.bodyText.copyWith(
-                                color: _selectedType == 'expense'
-                                    ? Colors.white
-                                    : AppColors.textSecondary,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _buildTypeOption(
+                            label: 'Pengeluaran',
+                            value: 'expense',
+                            activeColor: AppColors.negative,
                           ),
                         ),
-                      ),
-                      SizedBox(width: AppSizes.padding16),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => setState(() => _selectedType = 'income'),
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                              vertical: AppSizes.paddingV12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _selectedType == 'income'
-                                  ? const Color(0xFF27AE60)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(
-                                AppSizes.radius16,
-                              ),
-                              border: Border.all(
-                                color: _selectedType == 'income'
-                                    ? Colors.transparent
-                                    : AppColors.divider,
-                              ),
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              'Pemasukan',
-                              style: AppStyles.bodyText.copyWith(
-                                color: _selectedType == 'income'
-                                    ? Colors.white
-                                    : AppColors.textSecondary,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                        const SizedBox(width: AppDimens.sm),
+                        Expanded(
+                          child: _buildTypeOption(
+                            label: 'Pemasukan',
+                            value: 'income',
+                            activeColor: AppColors.positive,
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: AppSizes.paddingV32),
-                  Text(
-                    'Nama Kategori',
-                    style: AppStyles.caption.copyWith(
-                      fontWeight: FontWeight.bold,
+                      ],
                     ),
                   ),
-                  SizedBox(height: AppSizes.paddingV12),
+                  const SizedBox(height: AppDimens.lg),
+                  Text('Nama Kategori', style: AppStyles.sectionLabel),
+                  const SizedBox(height: AppDimens.s12),
                   TextField(
                     controller: _nameController,
+                    style: AppStyles.bodyText,
                     decoration: InputDecoration(
                       hintText: 'Misal: Belanja Bulanan',
                       hintStyle: AppStyles.bodyTextSecondary.copyWith(
-                        color: AppColors.textHint,
+                        color: AppColors.textMuted,
                       ),
                       filled: true,
-                      fillColor: Colors.white,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: AppSizes.padding16,
-                        vertical: AppSizes.paddingV16,
+                      fillColor: AppColors.surfaceSection,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: AppDimens.md,
+                        vertical: AppDimens.md,
                       ),
                       enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppSizes.radius16),
-                        borderSide: const BorderSide(color: AppColors.divider),
+                        borderRadius: BorderRadius.circular(AppDimens.radiusM),
+                        borderSide: BorderSide(color: AppColors.hairline),
                       ),
                       focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(AppSizes.radius16),
-                        borderSide: const BorderSide(color: Color(0xFF27AE60)),
+                        borderRadius: BorderRadius.circular(AppDimens.radiusM),
+                        borderSide: BorderSide(
+                          color: AppColors.primary,
+                          width: 1.5,
+                        ),
                       ),
                     ),
                   ),
-                  SizedBox(height: AppSizes.paddingV32),
-                  Text(
-                    'Pilih Ikon',
-                    style: AppStyles.caption.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  SizedBox(height: AppSizes.paddingV16),
+                  const SizedBox(height: AppDimens.lg),
+                  Text('Pilih Ikon', style: AppStyles.sectionLabel),
+                  const SizedBox(height: AppDimens.s12),
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
@@ -239,26 +190,27 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
                       final isSelected = _selectedIcon == icon;
                       return GestureDetector(
                         onTap: () => setState(() => _selectedIcon = icon),
-                        child: Container(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
                           decoration: BoxDecoration(
                             color: isSelected
-                                ? const Color(0xFF27AE60)
-                                : Colors.white,
+                                ? AppColors.primary
+                                : AppColors.surfaceSection,
                             borderRadius: BorderRadius.circular(
-                              AppSizes.radius16,
+                              AppDimens.radiusM,
                             ),
                             border: Border.all(
                               color: isSelected
                                   ? Colors.transparent
-                                  : AppColors.divider.withValues(alpha: 0.5),
+                                  : AppColors.hairline,
                             ),
                             boxShadow: isSelected
                                 ? [
                                     BoxShadow(
-                                      color: const Color(
-                                        0xFF27AE60,
-                                      ).withValues(alpha: 0.3),
-                                      blurRadius: 8,
+                                      color: AppColors.primary.withValues(
+                                        alpha: 0.28,
+                                      ),
+                                      blurRadius: 10,
                                       offset: const Offset(0, 4),
                                     ),
                                   ]
@@ -267,46 +219,42 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
                           child: Icon(
                             icon,
                             color: isSelected
-                                ? Colors.white
+                                ? AppColors.onPrimary
                                 : AppColors.textSecondary,
-                            size: 24,
+                            size: 22,
                           ),
                         ),
                       );
                     },
                   ),
-                  SizedBox(height: AppSizes.paddingV32),
-                  Text(
-                    'Pilih Warna',
-                    style: AppStyles.caption.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  SizedBox(height: AppSizes.paddingV16),
+                  const SizedBox(height: AppDimens.lg),
+                  Text('Pilih Warna', style: AppStyles.sectionLabel),
+                  const SizedBox(height: AppDimens.s12),
                   Wrap(
-                    spacing: 16,
-                    runSpacing: 16,
+                    spacing: 14,
+                    runSpacing: 14,
                     children: _colors.map((color) {
                       final isSelected = _selectedColor == color;
                       return GestureDetector(
                         onTap: () => setState(() => _selectedColor = color),
-                        child: Container(
-                          width: 48,
-                          height: 48,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: 44,
+                          height: 44,
                           decoration: BoxDecoration(
                             color: color,
                             shape: BoxShape.circle,
                             border: isSelected
                                 ? Border.all(
-                                    color: color.withValues(alpha: 0.3),
-                                    width: AppSizes.padding4,
+                                    color: color.withValues(alpha: 0.35),
+                                    width: 4,
                                     strokeAlign: BorderSide.strokeAlignOutside,
                                   )
                                 : null,
                           ),
                           child: isSelected
                               ? const Icon(
-                                  Icons.check,
+                                  Icons.check_rounded,
                                   color: Colors.white,
                                   size: 20,
                                 )
@@ -315,75 +263,13 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 48),
+                  const SizedBox(height: AppDimens.xl),
                   CustomButton(
                     text: 'Simpan Kategori',
-                    onPressed: () {
-                      final user = FirebaseAuth.instance.currentUser;
-                      if (user == null) {
-                        AppHelpers.showSnackBar(
-                          context,
-                          'Anda belum login',
-                          isError: true,
-                        );
-                        return;
-                      }
-
-                      if (_nameController.text.isEmpty) {
-                        AppHelpers.showSnackBar(
-                          context,
-                          'Nama kategori harus diisi',
-                          isError: true,
-                        );
-                        return;
-                      }
-
-                      String iconName = 'category_outlined';
-                      if (_selectedIcon == Icons.shopping_bag) {
-                        iconName = 'expense_shopping';
-                      } else if (_selectedIcon == Icons.directions_car)
-                        iconName = 'expense_transport';
-                      else if (_selectedIcon == Icons.home)
-                        iconName = 'expense_home';
-                      else if (_selectedIcon == Icons.favorite)
-                        iconName = 'expense_heart';
-                      else if (_selectedIcon == Icons.local_cafe)
-                        iconName = 'expense_cafe';
-                      else if (_selectedIcon == Icons.restaurant)
-                        iconName = 'expense_food';
-                      else if (_selectedIcon == Icons.airplanemode_active)
-                        iconName = 'expense_travel';
-                      else if (_selectedIcon == Icons.payments)
-                        iconName = 'income_salary';
-                      else if (_selectedIcon == Icons.business_center)
-                        iconName = 'income_business';
-                      else if (_selectedIcon == Icons.school)
-                        iconName = 'expense_education';
-
-                      String colorHex =
-                          '0xFF${_selectedColor.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
-
-                      final newCategory = CategoryEntity(
-                        id: '',
-                        userId: user.uid,
-                        name: _nameController.text.trim(),
-                        type: _selectedType,
-                        iconName: iconName,
-                        colorHex: colorHex,
-                      );
-
-                      context.read<CategoryBloc>().add(
-                        AddCategory(newCategory),
-                      );
-
-                      AppHelpers.showSnackBar(
-                        context,
-                        'Kategori berhasil ditambahkan',
-                      );
-                      Navigator.pop(context);
-                    },
+                    usePill: true,
+                    gradient: AppColors.primaryButtonGradient,
+                    onPressed: _saveCategory,
                   ),
-                  SizedBox(height: AppSizes.paddingV32),
                 ],
               ),
             ),
@@ -391,5 +277,88 @@ class _AddCategorySheetState extends State<AddCategorySheet> {
         ],
       ),
     );
+  }
+
+  Widget _buildTypeOption({
+    required String label,
+    required String value,
+    required Color activeColor,
+  }) {
+    final isSelected = _selectedType == value;
+    return GestureDetector(
+      onTap: () => setState(() => _selectedType = value),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(vertical: AppDimens.s12),
+        decoration: BoxDecoration(
+          color: isSelected ? activeColor : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppDimens.radiusS + 2),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          label,
+          style: AppStyles.bodyMedium.copyWith(
+            color: isSelected ? Colors.white : AppColors.textSecondary,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _saveCategory() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      AppHelpers.showSnackBar(context, 'Anda belum login', isError: true);
+      return;
+    }
+
+    if (_nameController.text.isEmpty) {
+      AppHelpers.showSnackBar(
+        context,
+        'Nama kategori harus diisi',
+        isError: true,
+      );
+      return;
+    }
+
+    String iconName = 'category_outlined';
+    if (_selectedIcon == Icons.shopping_bag) {
+      iconName = 'expense_shopping';
+    } else if (_selectedIcon == Icons.directions_car)
+      iconName = 'expense_transport';
+    else if (_selectedIcon == Icons.home)
+      iconName = 'expense_home';
+    else if (_selectedIcon == Icons.favorite)
+      iconName = 'expense_heart';
+    else if (_selectedIcon == Icons.local_cafe)
+      iconName = 'expense_cafe';
+    else if (_selectedIcon == Icons.restaurant)
+      iconName = 'expense_food';
+    else if (_selectedIcon == Icons.airplanemode_active)
+      iconName = 'expense_travel';
+    else if (_selectedIcon == Icons.payments)
+      iconName = 'income_salary';
+    else if (_selectedIcon == Icons.business_center)
+      iconName = 'income_business';
+    else if (_selectedIcon == Icons.school)
+      iconName = 'expense_education';
+
+    final colorHex =
+        '0xFF${_selectedColor.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase()}';
+
+    final newCategory = CategoryEntity(
+      id: '',
+      userId: user.uid,
+      name: _nameController.text.trim(),
+      type: _selectedType,
+      iconName: iconName,
+      colorHex: colorHex,
+    );
+
+    context.read<CategoryBloc>().add(AddCategory(newCategory));
+
+    AppHelpers.showSnackBar(context, 'Kategori berhasil ditambahkan');
+    Navigator.pop(context);
   }
 }

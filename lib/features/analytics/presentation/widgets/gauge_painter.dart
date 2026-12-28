@@ -17,43 +17,52 @@ class GaugePainter extends CustomPainter {
     final strokeWidth = size.width * 0.12;
 
     // 1. Gambar Background Arc Segmen
-    final Rect rect = Rect.fromCircle(center: center, radius: radius - (strokeWidth / 2));
-    
+    final Rect rect = Rect.fromCircle(
+      center: center,
+      radius: radius - (strokeWidth / 2),
+    );
+
     // Segmen Merah (Bahaya: 0 - 35%)
     final Paint paintRed = Paint()
-      ..color = const Color(0xFFFFCDD2) // Soft red background
+      ..color =
+          const Color(0xFFFFCDD2) // Soft red background
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
 
     final Paint paintRedActive = Paint()
-      ..color = const Color(0xFFE53935) // Red active
+      ..color =
+          const Color(0xFFE53935) // Red active
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
 
     // Segmen Kuning (Waspada: 35 - 70%)
     final Paint paintYellow = Paint()
-      ..color = const Color(0xFFFFF9C4) // Soft yellow background
+      ..color =
+          const Color(0xFFFFF9C4) // Soft yellow background
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.butt;
 
     final Paint paintYellowActive = Paint()
-      ..color = const Color(0xFFFDD835) // Yellow active
+      ..color =
+          const Color(0xFFFDD835) // Yellow active
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.butt;
 
     // Segmen Hijau (Sehat: 70 - 100%)
     final Paint paintGreen = Paint()
-      ..color = const Color(0xFFC8E6C9) // Soft green background
+      ..color =
+          const Color(0xFFC8E6C9) // Soft green background
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
 
     final Paint paintGreenActive = Paint()
-      ..color = const Color(0xFF4CAF50) // Green active
+      ..color =
+          const Color(0xFF4CAF50) // Green active
       ..style = PaintingStyle.stroke
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
@@ -67,22 +76,52 @@ class GaugePainter extends CustomPainter {
 
     // Render Background Arc (jika pasif)
     canvas.drawArc(rect, startAngle, sweepRed, false, paintRed);
-    canvas.drawArc(rect, startAngle + sweepRed, sweepYellow, false, paintYellow);
-    canvas.drawArc(rect, startAngle + sweepRed + sweepYellow, sweepGreen, false, paintGreen);
+    canvas.drawArc(
+      rect,
+      startAngle + sweepRed,
+      sweepYellow,
+      false,
+      paintYellow,
+    );
+    canvas.drawArc(
+      rect,
+      startAngle + sweepRed + sweepYellow,
+      sweepGreen,
+      false,
+      paintGreen,
+    );
 
     // Render Active Arc berdasarkan nilai score saat ini
     final currentSweep = (score / 100.0) * pi;
-    
+
     if (score > 0) {
       if (score <= 35) {
         canvas.drawArc(rect, startAngle, currentSweep, false, paintRedActive);
       } else if (score <= 70) {
         canvas.drawArc(rect, startAngle, sweepRed, false, paintRedActive);
-        canvas.drawArc(rect, startAngle + sweepRed, currentSweep - sweepRed, false, paintYellowActive);
+        canvas.drawArc(
+          rect,
+          startAngle + sweepRed,
+          currentSweep - sweepRed,
+          false,
+          paintYellowActive,
+        );
       } else {
         canvas.drawArc(rect, startAngle, sweepRed, false, paintRedActive);
-        canvas.drawArc(rect, startAngle + sweepRed, sweepYellow, false, paintYellowActive);
-        canvas.drawArc(rect, startAngle + sweepRed + sweepYellow, currentSweep - sweepRed - sweepYellow, false, paintGreenActive);
+        canvas.drawArc(
+          rect,
+          startAngle + sweepRed,
+          sweepYellow,
+          false,
+          paintYellowActive,
+        );
+        canvas.drawArc(
+          rect,
+          startAngle + sweepRed + sweepYellow,
+          currentSweep - sweepRed - sweepYellow,
+          false,
+          paintGreenActive,
+        );
       }
     }
 
@@ -128,7 +167,7 @@ class GaugePainter extends CustomPainter {
     final centerCapPaint = Paint()
       ..color = Colors.white
       ..style = PaintingStyle.fill;
-    
+
     final centerBorderPaint = Paint()
       ..color = needleColor
       ..strokeWidth = 3

@@ -1,313 +1,280 @@
-import 'package:cuan_track/core/utils/app_sizes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:intl/intl.dart';
-import 'package:shimmer/shimmer.dart';
 import 'package:flutter_staggered_animations/flutter_staggered_animations.dart';
+import 'package:intl/intl.dart';
+
+import '../../../../core/constants/app_dimens.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_styles.dart';
 import '../../../../core/utils/app_helpers.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/app_shimmer.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/fintech_components.dart';
+import '../../../transaction/presentation/pages/transaction_detail_screen.dart';
 import '../bloc/analysis/analysis_bloc.dart';
 import '../bloc/analysis/analysis_state.dart';
-import '../../../transaction/presentation/pages/transaction_detail_screen.dart';
 
 class ComparativeAnalysisScreen extends StatelessWidget {
   const ComparativeAnalysisScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    Theme.of(context);
     return BlocBuilder<AnalysisBloc, AnalysisState>(
       builder: (context, state) {
         if (state is AnalysisLoading || state is AnalysisInitial) {
           return Scaffold(
-            backgroundColor: const Color(0xFFF8FAFB),
+            backgroundColor: AppColors.background,
             appBar: AppBar(
-              backgroundColor: const Color(0xFFF8FAFB),
+              backgroundColor: AppColors.background,
               elevation: 0,
               leading: IconButton(
-                icon: const Icon(Icons.close, color: AppColors.textPrimary),
+                icon: Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  color: AppColors.textPrimary,
+                  size: AppDimens.iconM,
+                ),
                 onPressed: () => Navigator.pop(context),
               ),
+              title: Text('Analisis Perbandingan', style: AppStyles.heading3),
+              centerTitle: true,
             ),
             body: _buildLoading(),
           );
-        } else if (state is AnalysisLoaded) {
+        }
+
+        if (state is AnalysisLoaded) {
           final currentMonthStr = DateFormat(
             'MMM yyyy',
-            'id',
+            'id_ID',
           ).format(state.currentMonth);
           final prevMonth = DateTime(
             state.currentMonth.year,
             state.currentMonth.month - 1,
           );
+          final prevMonthStr = DateFormat(
+            'MMM yyyy',
+            'id_ID',
+          ).format(prevMonth);
 
-          return Scaffold(
-            backgroundColor: const Color(0xFFF8FAFB),
-            appBar: AppBar(
-              backgroundColor: const Color(0xFFF8FAFB),
-              elevation: 0,
-              leadingWidth: 80,
-              leading: Center(
-                child: GestureDetector(
-                  onTap: () => Navigator.pop(context),
-                  child: Container(
-                    margin: const EdgeInsets.only(left: 16),
-                    padding: EdgeInsets.all(AppSizes.padding8),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white,
-                      border: Border.all(color: AppColors.divider, width: 1.5),
-                    ),
-                    child: const Icon(
-                      Icons.chevron_left,
-                      color: AppColors.textPrimary,
-                    ),
+          final bool hasPrevious = state.previousMonthTotal > 0;
+          final double delta =
+              state.currentMonthTotal - state.previousMonthTotal;
+          final bool isIncrease = delta > 0;
+          final double? validPercent = hasPrevious
+              ? ((delta / state.previousMonthTotal) * 100)
+              : null;
+
+          return AppCanvasBackground(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              appBar: AppBar(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                surfaceTintColor: Colors.transparent,
+                centerTitle: true,
+                leading: IconButton(
+                  icon: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    color: AppColors.textPrimary,
+                    size: AppDimens.iconM,
                   ),
+                  onPressed: () => Navigator.pop(context),
                 ),
-              ),
-              title: Text(
-                'Analisis\nPerbandingan',
-                textAlign: TextAlign.center,
-                style: AppStyles.heading2.copyWith(
-                  fontSize: AppSizes.font16,
-                  color: const Color(0xFF1B5E20),
-                  height: 1.2,
-                ),
-              ),
-              centerTitle: true,
-              actions: [
-                Container(
-                  margin: const EdgeInsets.only(right: 16, top: 8, bottom: 8),
-                  padding: EdgeInsets.symmetric(horizontal: AppSizes.padding16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppColors.divider),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(
-                        Icons.calendar_today_outlined,
-                        size: 16,
-                        color: AppColors.textSecondary,
+                title: Text('Analisis Perbandingan', style: AppStyles.heading3),
+                actions: [
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      right: AppDimens.screenHorizontal,
+                    ),
+                    child: Center(
+                      child: FintechStatusBadge(
+                        label: currentMonthStr,
+                        color: AppColors.primary,
                       ),
-                      SizedBox(width: AppSizes.padding8),
-                      Text(
-                        currentMonthStr,
-                        style: AppStyles.bodyText.copyWith(
-                          fontSize: AppSizes.font12,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              body: AnimationLimiter(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppDimens.screenHorizontal,
+                    AppDimens.sm,
+                    AppDimens.screenHorizontal,
+                    AppDimens.xl * 2,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: AnimationConfiguration.toStaggeredList(
+                      duration: AppDimens.durationEnter,
+                      childAnimationBuilder: (widget) => SlideAnimation(
+                        verticalOffset: 10.0,
+                        curve: AppDimens.motionCurve,
+                        child: FadeInAnimation(
+                          curve: AppDimens.motionCurve,
+                          child: widget,
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            body: AnimationLimiter(
-              child: SingleChildScrollView(
-                padding: EdgeInsets.all(AppSizes.padding24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: AnimationConfiguration.toStaggeredList(
-                    duration: const Duration(milliseconds: 375),
-                    childAnimationBuilder: (widget) => SlideAnimation(
-                      verticalOffset: 50.0,
-                      child: FadeInAnimation(child: widget),
-                    ),
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Container(
-                              padding: EdgeInsets.all(AppSizes.padding16),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: AppColors.divider),
+                      children: [
+                        FintechSummaryStrip(
+                          items: [
+                            FintechSummaryItem(
+                              label: 'Bulan Ini ($currentMonthStr)',
+                              value: AppHelpers.formatCurrencyIdr(
+                                state.currentMonthTotal,
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'BULAN INI',
-                                    style: AppStyles.caption.copyWith(
-                                      color: AppColors.textSecondary,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 1.0,
-                                    ),
-                                  ),
-                                  SizedBox(height: AppSizes.paddingV8),
-                                  Text(
-                                    AppHelpers.formatCurrencyIdr(
-                                      state.currentMonthTotal,
-                                    ),
-                                    style: AppStyles.heading2.copyWith(
-                                      color: const Color(0xFF1B5E20),
-                                      fontSize: AppSizes.font16,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              icon: Icons.calendar_today_rounded,
+                              accentColor: AppColors.primary,
                             ),
-                          ),
-                          SizedBox(width: AppSizes.padding16),
-                          Expanded(
-                            child: Container(
-                              padding: EdgeInsets.all(AppSizes.padding16),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: AppColors.divider),
+                            FintechSummaryItem(
+                              label: 'Bulan Lalu ($prevMonthStr)',
+                              value: AppHelpers.formatCurrencyIdr(
+                                state.previousMonthTotal,
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'BULAN LALU',
-                                    style: AppStyles.caption.copyWith(
-                                      color: AppColors.textSecondary,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 1.0,
-                                    ),
-                                  ),
-                                  SizedBox(height: AppSizes.paddingV8),
-                                  Text(
-                                    AppHelpers.formatCurrencyIdr(
-                                      state.previousMonthTotal,
-                                    ),
-                                    style: AppStyles.heading2.copyWith(
-                                      color: const Color(0xFF94A3B8),
-                                      fontSize: AppSizes.font16,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: AppSizes.paddingV32),
-
-                      _buildTrendChart(state, prevMonth),
-
-                      SizedBox(height: AppSizes.paddingV32),
-
-                      Container(
-                        padding: EdgeInsets.all(AppSizes.padding20),
-                        decoration: BoxDecoration(
-                          color: state.comparisonPercentage > 0
-                              ? const Color(0xFFFDEDEC)
-                              : const Color(0xFFE8F5E9),
-                          borderRadius: BorderRadius.circular(
-                            AppSizes.radius24,
-                          ),
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: EdgeInsets.all(AppSizes.padding8),
-                              decoration: BoxDecoration(
-                                color: state.comparisonPercentage > 0
-                                    ? const Color(0xFFE74C3C)
-                                    : const Color(0xFF27AE60),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                state.comparisonPercentage > 0
-                                    ? Icons.trending_up
-                                    : Icons.trending_down,
-                                color: Colors.white,
-                                size: 20,
-                              ),
-                            ),
-                            SizedBox(width: AppSizes.padding16),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Insight Perbandingan',
-                                    style: AppStyles.heading2.copyWith(
-                                      color: const Color(0xFF1B5E20),
-                                      fontSize: AppSizes.font14,
-                                    ),
-                                  ),
-                                  SizedBox(height: AppSizes.paddingV4),
-                                  RichText(
-                                    text: TextSpan(
-                                      style: AppStyles.bodyText.copyWith(
-                                        color: AppColors.textSecondary,
-                                        fontSize: 13,
-                                        height: 1.5,
-                                      ),
-                                      children: [
-                                        TextSpan(
-                                          text:
-                                              '${state.comparisonPercentage.abs().toStringAsFixed(1)}% ',
-                                          style: AppStyles.bodyText.copyWith(
-                                            color:
-                                                state.comparisonPercentage > 0
-                                                ? const Color(0xFFE74C3C)
-                                                : const Color(0xFF27AE60),
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        TextSpan(
-                                          text: state.comparisonPercentage > 0
-                                              ? 'lebih tinggi dibandingkan bulan lalu.'
-                                              : 'lebih hemat dibandingkan bulan lalu.',
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
+                              icon: Icons.history_rounded,
+                              accentColor: AppColors.textSecondary,
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(height: 48),
-
-                      Text(
-                        'Transaksi Terbesar',
-                        style: AppStyles.heading2.copyWith(
-                          color: const Color(0xFF1B5E20),
-                          fontSize: AppSizes.font18,
+                        const SizedBox(height: AppDimens.md),
+                        _buildComparisonBanner(
+                          hasPrevious: hasPrevious,
+                          delta: delta,
+                          validPercent: validPercent,
+                          isIncrease: isIncrease,
                         ),
-                      ),
-                      SizedBox(height: AppSizes.paddingV16),
-                      if (state.topTransactions.isEmpty)
-                        const Center(child: Text("Belum ada data transaksi."))
-                      else
-                        ...state.topTransactions.asMap().entries.map((entry) {
-                          final t = entry.value;
-                          return GestureDetector(
-                            onTap: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) =>
-                                      TransactionDetailScreen(transaction: t),
-                                ),
-                              );
-                            },
-                            child: _buildTransactionCustomItem(
-                              title: t.title.isEmpty ? 'Pengeluaran' : t.title,
-                              category: t.categoryName ?? 'Lainnya',
-                              amount: AppHelpers.formatCurrencyIdr(t.amount),
-                              date: DateFormat(
-                                'dd MMM yyyy',
-                                'id',
-                              ).format(t.date),
-                              icon: _getIconForCategory(t.categoryName ?? ''),
+                        const SizedBox(height: AppDimens.lg),
+                        _buildTrendChart(state, prevMonth),
+                        const SizedBox(height: AppDimens.lg),
+                        const FintechSectionHeader(title: 'Transaksi Terbesar'),
+                        const SizedBox(height: AppDimens.s12),
+                        if (state.topTransactions.isEmpty)
+                          Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceSection,
+                              borderRadius: BorderRadius.circular(
+                                AppDimens.radiusXL,
+                              ),
                             ),
-                          );
-                        }),
-                      const SizedBox(height: 100),
-                    ],
+                            child: const EmptyState(
+                              title: 'Belum ada transaksi',
+                              subtitle:
+                                  'Belum ada pengeluaran tercatat pada bulan ini.',
+                              padding: EdgeInsets.symmetric(
+                                vertical: AppDimens.md,
+                              ),
+                            ),
+                          )
+                        else
+                          Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceSection,
+                              borderRadius: BorderRadius.circular(
+                                AppDimens.radiusXL,
+                              ),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(
+                                AppDimens.radiusXL,
+                              ),
+                              child: Column(
+                                children: state.topTransactions.asMap().entries.map((
+                                  entry,
+                                ) {
+                                  final idx = entry.key;
+                                  final t = entry.value;
+                                  final isLast =
+                                      idx == state.topTransactions.length - 1;
+                                  return Column(
+                                    children: [
+                                      Material(
+                                        color: Colors.transparent,
+                                        child: InkWell(
+                                          onTap: () {
+                                            Navigator.push(
+                                              context,
+                                              AppMotion.route(
+                                                TransactionDetailScreen(
+                                                  transaction: t,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: AppDimens.md,
+                                              vertical: AppDimens.s12,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                FintechIconBadge(
+                                                  icon: _getIconForCategory(
+                                                    t.categoryName ?? '',
+                                                  ),
+                                                  color: AppColors.negative,
+                                                  size: 40,
+                                                  iconSize: 19,
+                                                  isCircle: true,
+                                                ),
+                                                const SizedBox(
+                                                  width: AppDimens.s12,
+                                                ),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        t.title.isEmpty
+                                                            ? 'Pengeluaran'
+                                                            : t.title,
+                                                        style: AppStyles
+                                                            .bodyMedium,
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                      ),
+                                                      const SizedBox(height: 2),
+                                                      Text(
+                                                        '${t.categoryName ?? 'Lainnya'} · ${DateFormat('dd MMM yyyy', 'id_ID').format(t.date)}',
+                                                        style:
+                                                            AppStyles.caption,
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                const SizedBox(
+                                                  width: AppDimens.sm,
+                                                ),
+                                                Text(
+                                                  '-${AppHelpers.formatCurrencyIdr(t.amount)}',
+                                                  style: AppStyles.figureCompact
+                                                      .copyWith(
+                                                        color:
+                                                            AppColors.negative,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      if (!isLast)
+                                        const FintechHairlineDivider(
+                                          indent: 68,
+                                        ),
+                                    ],
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -315,234 +282,284 @@ class ComparativeAnalysisScreen extends StatelessWidget {
           );
         }
 
-        return const Scaffold(body: Center(child: Text('Terjadi kesalahan')));
+        return Scaffold(
+          backgroundColor: AppColors.background,
+          appBar: AppBar(backgroundColor: AppColors.background, elevation: 0),
+          body: const Center(
+            child: EmptyState(
+              title: 'Data tidak tersedia',
+              subtitle: 'Tidak dapat memuat perbandingan periode saat ini.',
+            ),
+          ),
+        );
       },
     );
   }
 
-  Widget _buildTrendChart(AnalysisLoaded state, DateTime prevMonth) {
-    final double maxVal1 = state.currentMonthWeeklyTotals.fold(
-      0.0,
-      (m, v) => v > m ? v : m,
-    );
-    final double maxVal2 = state.previousMonthWeeklyTotals.fold(
-      0.0,
-      (m, v) => v > m ? v : m,
-    );
-    final double maxVal = maxVal1 > maxVal2 ? maxVal1 : maxVal2;
-    final safeMax = maxVal == 0 ? 1.0 : maxVal;
+  Widget _buildComparisonBanner({
+    required bool hasPrevious,
+    required double delta,
+    required double? validPercent,
+    required bool isIncrease,
+  }) {
+    if (!hasPrevious) {
+      return FintechCard(
+        child: Row(
+          children: [
+            FintechIconBadge(
+              icon: Icons.info_outline_rounded,
+              color: AppColors.textSecondary,
+              size: 42,
+              iconSize: 20,
+            ),
+            const SizedBox(width: AppDimens.s12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Perbandingan Belum Tersedia',
+                    style: AppStyles.bodyMedium,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Tidak ada data pengeluaran di bulan sebelumnya untuk menghitung persentase perubahan.',
+                    style: AppStyles.caption.copyWith(
+                      color: AppColors.textSecondary,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
 
-    return Container(
-      padding: EdgeInsets.all(AppSizes.padding24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppSizes.radius24),
+    final Color accent = delta == 0
+        ? AppColors.info
+        : (isIncrease ? AppColors.negative : AppColors.positive);
+    final IconData icon = delta == 0
+        ? Icons.horizontal_rule_rounded
+        : (isIncrease
+              ? Icons.trending_up_rounded
+              : Icons.trending_down_rounded);
+    final String sign = delta > 0 ? '+' : '';
+
+    return FintechCard(
+      borderColor: accent.withValues(alpha: 0.38),
+      gradient: LinearGradient(
+        colors: [accent.withValues(alpha: 0.14), AppColors.surfaceCard],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
       ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FintechIconBadge(icon: icon, color: accent, size: 42, iconSize: 20),
+          const SizedBox(width: AppDimens.s12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text('Perubahan Periode', style: AppStyles.bodyMedium),
+                    const SizedBox(width: AppDimens.sm),
+                    FintechStatusBadge(
+                      label: '$sign${validPercent!.toStringAsFixed(1)}%',
+                      color: accent,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  delta == 0
+                      ? 'Pengeluaran bulan ini sama persis dengan bulan lalu.'
+                      : 'Selisih $sign${AppHelpers.formatCurrencyIdr(delta)} (${isIncrease ? 'lebih tinggi' : 'lebih hemat'} dibanding bulan lalu).',
+                  style: AppStyles.caption.copyWith(
+                    color: AppColors.textSecondary,
+                    height: 1.45,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTrendChart(AnalysisLoaded state, DateTime prevMonth) {
+    final bool hasW5 =
+        state.currentMonthWeeklyTotals.length > 4 &&
+        state.previousMonthWeeklyTotals.length > 4 &&
+        (state.currentMonthWeeklyTotals[4] > 0 ||
+            state.previousMonthWeeklyTotals[4] > 0);
+    final int count = hasW5 ? 5 : 4;
+
+    final double maxVal1 = state.currentMonthWeeklyTotals
+        .take(count)
+        .fold(0.0, (m, v) => v > m ? v : m);
+    final double maxVal2 = state.previousMonthWeeklyTotals
+        .take(count)
+        .fold(0.0, (m, v) => v > m ? v : m);
+    final double maxVal = maxVal1 > maxVal2 ? maxVal1 : maxVal2;
+
+    return FintechCard(
+      padding: const EdgeInsets.all(AppDimens.s20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'Trend Mingguan',
-                style: AppStyles.heading2.copyWith(
-                  color: AppColors.textPrimary,
-                  fontSize: AppSizes.font16,
-                ),
-              ),
+              Text('Perbandingan Mingguan', style: AppStyles.cardTitle),
               Row(
                 children: [
-                  _buildLegendPill(
-                    DateFormat('MMM', 'id').format(state.currentMonth),
-                    const Color(0xFF27AE60),
+                  _buildLegendDot(
+                    DateFormat('MMM', 'id_ID').format(state.currentMonth),
+                    AppColors.primary,
                   ),
-                  SizedBox(width: AppSizes.padding8),
-                  _buildLegendPill(
-                    DateFormat('MMM', 'id').format(prevMonth),
-                    const Color(0xFFCBD5E1),
+                  const SizedBox(width: AppDimens.s12),
+                  _buildLegendDot(
+                    DateFormat('MMM', 'id_ID').format(prevMonth),
+                    AppColors.textMuted,
                   ),
                 ],
               ),
             ],
           ),
-          SizedBox(height: AppSizes.paddingV32),
-          SizedBox(
-            height: 180,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: List.generate(4, (index) {
-                final valCurrent = state.currentMonthWeeklyTotals[index];
-                final valPrev = state.previousMonthWeeklyTotals[index];
-                final ratioCurrent = valCurrent / safeMax;
-                final ratioPrev = valPrev / safeMax;
+          const SizedBox(height: AppDimens.lg),
+          if (maxVal <= 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppDimens.lg),
+              child: Center(
+                child: Text(
+                  'Belum ada data untuk dibandingkan.',
+                  style: AppStyles.caption,
+                ),
+              ),
+            )
+          else
+            SizedBox(
+              height: 170,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: List.generate(count, (index) {
+                  final valCurrent = state.currentMonthWeeklyTotals[index];
+                  final valPrev = state.previousMonthWeeklyTotals[index];
+                  final hCurrent = (valCurrent / maxVal) * 130.0;
+                  final hPrev = (valPrev / maxVal) * 130.0;
 
-                return Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Container(
-                          width: AppSizes.padding12,
-                          height: 150 * ratioCurrent,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF27AE60),
-                            borderRadius: BorderRadius.circular(6),
+                  return Column(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Container(
+                            width: 14,
+                            height: valCurrent > 0
+                                ? hCurrent.clamp(6.0, 130.0)
+                                : 3.0,
+                            decoration: BoxDecoration(
+                              color: AppColors.primary,
+                              borderRadius: BorderRadius.circular(5),
+                            ),
                           ),
-                        ),
-                        SizedBox(width: AppSizes.padding4),
-                        Container(
-                          width: AppSizes.padding12,
-                          height: 150 * ratioPrev,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFCBD5E1),
-                            borderRadius: BorderRadius.circular(6),
+                          const SizedBox(width: 4),
+                          Container(
+                            width: 14,
+                            height: valPrev > 0 ? hPrev.clamp(6.0, 130.0) : 3.0,
+                            decoration: BoxDecoration(
+                              color: AppColors.textMuted.withValues(
+                                alpha: 0.45,
+                              ),
+                              borderRadius: BorderRadius.circular(5),
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: AppSizes.paddingV12),
-                    Text(
-                      'W${index + 1}',
-                      style: AppStyles.caption.copyWith(
-                        color: AppColors.textSecondary,
-                        fontSize: AppSizes.font10,
+                        ],
                       ),
-                    ),
-                  ],
-                );
-              }),
+                      const SizedBox(height: AppDimens.sm),
+                      Text('W${index + 1}', style: AppStyles.caption),
+                    ],
+                  );
+                }),
+              ),
             ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildLoading() {
-    return SingleChildScrollView(
-      padding: EdgeInsets.all(AppSizes.padding24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(child: _buildShimmerBox(100)),
-              SizedBox(width: AppSizes.padding16),
-              Expanded(child: _buildShimmerBox(100)),
-            ],
-          ),
-          SizedBox(height: AppSizes.paddingV32),
-          _buildShimmerBox(200),
-          SizedBox(height: AppSizes.paddingV32),
-          _buildShimmerBox(150),
-          SizedBox(height: AppSizes.paddingV32),
-          _buildShimmerBox(250),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildShimmerBox(double height) {
-    return Shimmer.fromColors(
-      baseColor: Colors.grey[300]!,
-      highlightColor: Colors.grey[100]!,
-      child: Container(
-        height: height,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLegendPill(String text, Color color) {
+  Widget _buildLegendDot(String label, Color color) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: AppSizes.padding8,
-          height: AppSizes.paddingV8,
+          width: 8,
+          height: 8,
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-        SizedBox(width: AppSizes.padding4),
+        const SizedBox(width: 5),
         Text(
-          text,
+          label,
           style: AppStyles.caption.copyWith(
             color: AppColors.textSecondary,
-            fontSize: AppSizes.font10,
-            fontWeight: FontWeight.bold,
+            fontSize: 11,
           ),
         ),
       ],
     );
   }
 
-  Widget _buildTransactionCustomItem({
-    required String title,
-    required String category,
-    required String amount,
-    required String date,
-    required IconData icon,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: EdgeInsets.all(AppSizes.padding16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppSizes.radius24),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: EdgeInsets.all(AppSizes.padding12),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFCE4EC),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(icon, color: const Color(0xFFE74C3C), size: 24),
-          ),
-          SizedBox(width: AppSizes.padding16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildLoading() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppDimens.screenHorizontal),
+      child: AppShimmer(
+        child: Column(
+          children: [
+            Row(
               children: [
-                Text(
-                  title,
-                  style: AppStyles.heading2.copyWith(
-                    fontSize: AppSizes.font14,
-                    color: AppColors.textPrimary,
+                Expanded(
+                  child: AppShimmer.rectangular(
+                    height: 88,
+                    borderRadius: AppDimens.radiusL,
                   ),
                 ),
-                Text(
-                  '$category • $date',
-                  style: AppStyles.caption.copyWith(
-                    color: AppColors.textSecondary,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: AppShimmer.rectangular(
+                    height: 88,
+                    borderRadius: AppDimens.radiusL,
                   ),
                 ),
               ],
             ),
-          ),
-          Text(
-            amount,
-            style: AppStyles.heading2.copyWith(
-              fontSize: AppSizes.font14,
-              color: const Color(0xFFE74C3C),
+            const SizedBox(height: AppDimens.md),
+            AppShimmer.rectangular(
+              height: 92,
+              borderRadius: AppDimens.radiusCard,
             ),
-          ),
-        ],
+            const SizedBox(height: AppDimens.lg),
+            AppShimmer.rectangular(
+              height: 220,
+              borderRadius: AppDimens.radiusCard,
+            ),
+          ],
+        ),
       ),
     );
   }
 
   IconData _getIconForCategory(String categoryName) {
     final name = categoryName.toLowerCase();
-    if (name.contains('makan')) return Icons.restaurant;
-    if (name.contains('transport')) return Icons.directions_car;
-    if (name.contains('belanja')) return Icons.shopping_bag;
-    return Icons.receipt_long;
+    if (name.contains('makan')) return Icons.restaurant_rounded;
+    if (name.contains('transport')) return Icons.directions_car_rounded;
+    if (name.contains('belanja')) return Icons.shopping_cart_rounded;
+    return Icons.receipt_long_rounded;
   }
 }

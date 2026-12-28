@@ -1,12 +1,20 @@
-import 'package:cuan_track/core/utils/app_sizes.dart';
 import 'package:flutter/material.dart';
+
+import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_styles.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/fintech_components.dart';
 
 class PinLockScreen extends StatefulWidget {
   final Function(String) onPinCompleted;
   final VoidCallback onBiometricPressed;
   final VoidCallback? onForgotPin;
   final bool showBiometric;
+  final int resetToken;
+  final String? errorMessage;
+  final Duration? cooldownRemaining;
+  final bool isBusy;
 
   const PinLockScreen({
     super.key,
@@ -14,6 +22,10 @@ class PinLockScreen extends StatefulWidget {
     required this.onBiometricPressed,
     this.onForgotPin,
     this.showBiometric = true,
+    this.resetToken = 0,
+    this.errorMessage,
+    this.cooldownRemaining,
+    this.isBusy = false,
   });
 
   @override
@@ -24,7 +36,24 @@ class _PinLockScreenState extends State<PinLockScreen> {
   String _pin = '';
   static const int _pinLength = 4;
 
+  bool get _isLockedOut =>
+      widget.cooldownRemaining != null &&
+      widget.cooldownRemaining! > Duration.zero;
+
+  bool get _inputDisabled => _isLockedOut || widget.isBusy;
+
+  @override
+  void didUpdateWidget(covariant PinLockScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.resetToken != oldWidget.resetToken && _pin.isNotEmpty) {
+      setState(() {
+        _pin = '';
+      });
+    }
+  }
+
   void _onNumberPressed(int number) {
+    if (_inputDisabled) return;
     if (_pin.length < _pinLength) {
       setState(() {
         _pin += number.toString();
@@ -37,6 +66,7 @@ class _PinLockScreenState extends State<PinLockScreen> {
   }
 
   void _onDeletePressed() {
+    if (_inputDisabled) return;
     if (_pin.isNotEmpty) {
       setState(() {
         _pin = _pin.substring(0, _pin.length - 1);
@@ -44,168 +74,266 @@ class _PinLockScreenState extends State<PinLockScreen> {
     }
   }
 
+  String _formatCooldown(Duration duration) {
+    final totalSeconds = duration.inSeconds.clamp(1, 3600);
+    final minutes = totalSeconds ~/ 60;
+    final seconds = totalSeconds % 60;
+    if (minutes > 0) {
+      return '$minutes mnt ${seconds.toString().padLeft(2, '0')} dtk';
+    }
+    return '$seconds detik';
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF020617),
-      body: SizedBox(
-        width: double.infinity,
-        height: double.infinity,
-        child: SafeArea(
-          child: Column(
-            children: [
-              const Spacer(),
-              Container(
-                padding: EdgeInsets.all(AppSizes.padding24),
+    Theme.of(context);
+    final bool hasError =
+        _isLockedOut ||
+        (widget.errorMessage != null && widget.errorMessage!.isNotEmpty);
+
+    return AppCanvasBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Stack(
+          children: [
+            Positioned(
+              top: -100,
+              left: 0,
+              right: 0,
+              height: 320,
+              child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.shield_outlined,
-                  color: Color(0xFFFBBF24),
-                  size: 40,
+                  gradient: AppColors.ambientEmeraldGlow,
                 ),
               ),
-              SizedBox(height: AppSizes.paddingV32),
-              Text(
-                'MASUKKAN PIN\nKEAMANAN',
-                textAlign: TextAlign.center,
-                style: AppStyles.heading2.copyWith(
-                  color: Colors.white,
-                  letterSpacing: 4,
-                  fontSize: AppSizes.font20,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 48),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(_pinLength, (index) {
-                  final isActive = index < _pin.length;
-                  return AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    margin: EdgeInsets.symmetric(
-                      horizontal: AppSizes.padding12,
+            ),
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppDimens.lg,
+                      vertical: AppDimens.md,
                     ),
-                    width: 60,
-                    height: 60,
-                    decoration: BoxDecoration(
-                      color: isActive
-                          ? Colors.white.withValues(alpha: 0.2)
-                          : Colors.white.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(AppSizes.radius16),
-                      border: Border.all(
-                        color: isActive
-                            ? Colors.white.withValues(alpha: 0.5)
-                            : Colors.white.withValues(alpha: 0.2),
-                        width: 1,
-                      ),
-                      boxShadow: isActive
-                          ? [
-                              BoxShadow(
-                                color: const Color(
-                                  0xFF34D399,
-                                ).withValues(alpha: 0.5),
-                                blurRadius: 15,
-                                spreadRadius: -2,
-                              ),
-                            ]
-                          : [],
-                    ),
-                    child: Center(
-                      child: Container(
-                        width: AppSizes.padding12,
-                        height: AppSizes.paddingV12,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: isActive
-                              ? const Color(0xFF34D399)
-                              : Colors.white.withValues(alpha: 0.2),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: (constraints.maxHeight - AppDimens.xl).clamp(
+                          0.0,
+                          double.infinity,
                         ),
                       ),
-                    ),
-                  );
-                }),
-              ),
-              const Spacer(),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 40),
-                child: Column(
-                  children: [
-                    _buildNumRow([1, 2, 3]),
-                    SizedBox(height: AppSizes.paddingV8),
-                    _buildNumRow([4, 5, 6]),
-                    SizedBox(height: AppSizes.paddingV8),
-                    _buildNumRow([7, 8, 9]),
-                    SizedBox(height: AppSizes.paddingV8),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _buildBiometricButton(),
-                        _buildNumButton(0),
-                        _buildDeleteButton(),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const Spacer(),
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 40,
-                  vertical: AppSizes.paddingV24,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    TextButton(
-                      onPressed: widget.onForgotPin,
-                      child: Text(
-                        'LUPA PIN?',
-                        style: AppStyles.caption.copyWith(
-                          color: Colors.white.withValues(alpha: 0.7),
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: AppSizes.padding16,
-                        vertical: AppSizes.paddingV8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.1),
-                        ),
-                      ),
-                      child: Row(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Icon(
-                            Icons.verified_user,
-                            color: Color(0xFF34D399),
-                            size: 14,
+                          Column(
+                            children: [
+                              const SizedBox(height: AppDimens.md),
+                              FintechIconBadge(
+                                icon: _isLockedOut
+                                    ? Icons.timer_off_outlined
+                                    : Icons.shield_outlined,
+                                color: hasError
+                                    ? AppColors.negative
+                                    : AppColors.primary,
+                                size: 64,
+                                iconSize: 30,
+                                isCircle: true,
+                              ),
+                              const SizedBox(height: AppDimens.md),
+                              Text(
+                                'Masukkan PIN Keamanan',
+                                textAlign: TextAlign.center,
+                                style: AppStyles.heading2.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: AppDimens.xs),
+                              Text(
+                                'Verifikasi identitas untuk membuka Cuan Track',
+                                textAlign: TextAlign.center,
+                                style: AppStyles.caption.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: AppDimens.lg),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: List.generate(_pinLength, (index) {
+                                  final isActive = index < _pin.length;
+                                  return AnimatedContainer(
+                                    duration: AppDimens.durationFast,
+                                    margin: const EdgeInsets.symmetric(
+                                      horizontal: AppDimens.sm,
+                                    ),
+                                    width: 54,
+                                    height: 58,
+                                    decoration: BoxDecoration(
+                                      color: _isLockedOut
+                                          ? AppColors.negativeTint
+                                          : isActive
+                                          ? AppColors.emeraldTint
+                                          : AppColors.surfaceCard,
+                                      borderRadius: BorderRadius.circular(
+                                        AppDimens.radiusM,
+                                      ),
+                                      border: Border.all(
+                                        color: _isLockedOut
+                                            ? AppColors.negative.withValues(
+                                                alpha: 0.5,
+                                              )
+                                            : isActive
+                                            ? AppColors.primary
+                                            : AppColors.hairlineStrong,
+                                        width: isActive ? 1.5 : 1,
+                                      ),
+                                      boxShadow: isActive
+                                          ? [
+                                              BoxShadow(
+                                                color: AppColors.primary
+                                                    .withValues(alpha: 0.25),
+                                                blurRadius: 12,
+                                                spreadRadius: -2,
+                                              ),
+                                            ]
+                                          : [],
+                                    ),
+                                    child: Center(
+                                      child: AnimatedContainer(
+                                        duration: AppDimens.durationFast,
+                                        width: isActive ? 12 : 8,
+                                        height: isActive ? 12 : 8,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: _isLockedOut
+                                              ? AppColors.negative
+                                              : isActive
+                                              ? AppColors.primary
+                                              : AppColors.surfaceElevated,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              ),
+                              if (_isLockedOut) ...[
+                                const SizedBox(height: AppDimens.md),
+                                FintechCard(
+                                  color: AppColors.negativeTint,
+                                  borderColor: AppColors.negative.withValues(
+                                    alpha: 0.4,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppDimens.md,
+                                    vertical: AppDimens.s12,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.lock_clock_outlined,
+                                        color: AppColors.negative,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: AppDimens.sm),
+                                      Expanded(
+                                        child: Text(
+                                          'Terlalu banyak percobaan salah. Coba lagi dalam ${_formatCooldown(widget.cooldownRemaining!)}.',
+                                          style: AppStyles.caption.copyWith(
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ] else if (widget.errorMessage != null &&
+                                  widget.errorMessage!.isNotEmpty) ...[
+                                const SizedBox(height: AppDimens.md),
+                                FintechCard(
+                                  color: AppColors.negativeTint,
+                                  borderColor: AppColors.negative.withValues(
+                                    alpha: 0.35,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppDimens.md,
+                                    vertical: AppDimens.s12,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.error_outline_rounded,
+                                        color: AppColors.negative,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: AppDimens.sm),
+                                      Expanded(
+                                        child: Text(
+                                          widget.errorMessage!,
+                                          style: AppStyles.caption.copyWith(
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
-                          SizedBox(width: AppSizes.padding8),
-                          Text(
-                            'SECURE NODE 042',
-                            style: AppStyles.caption.copyWith(
-                              color: Colors.white.withValues(alpha: 0.7),
-                              fontSize: AppSizes.font10,
-                              fontWeight: FontWeight.bold,
+                          const SizedBox(height: AppDimens.lg),
+                          Opacity(
+                            opacity: _inputDisabled ? 0.45 : 1.0,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 280),
+                              child: Column(
+                                children: [
+                                  _buildNumRow([1, 2, 3]),
+                                  const SizedBox(height: AppDimens.s12),
+                                  _buildNumRow([4, 5, 6]),
+                                  const SizedBox(height: AppDimens.s12),
+                                  _buildNumRow([7, 8, 9]),
+                                  const SizedBox(height: AppDimens.s12),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      _buildBiometricButton(),
+                                      _buildNumButton(0),
+                                      _buildDeleteButton(),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
+                          ),
+                          const SizedBox(height: AppDimens.lg),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              TextButton(
+                                onPressed: widget.onForgotPin,
+                                child: Text(
+                                  'Lupa PIN?',
+                                  style: AppStyles.caption.copyWith(
+                                    color: AppColors.primary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              FintechStatusBadge(
+                                label: 'Terenkripsi AES-256',
+                                color: AppColors.primary,
+                                icon: Icons.verified_user_outlined,
+                              ),
+                            ],
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ),
+                  );
+                },
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -219,35 +347,42 @@ class _PinLockScreenState extends State<PinLockScreen> {
   }
 
   Widget _buildNumButton(int number) {
-    return InkWell(
-      onTap: () => _onNumberPressed(number),
-      borderRadius: BorderRadius.circular(50),
-      child: SizedBox(
-        width: 75,
-        height: 75,
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                number.toString(),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 28,
-                  fontWeight: FontWeight.w400,
-                ),
-              ),
-              if (number != 0)
+    final letters = _getLetters(number);
+    return Material(
+      color: AppColors.surfaceCard,
+      shape: CircleBorder(
+        side: BorderSide(color: AppColors.hairline, width: 1),
+      ),
+      child: InkWell(
+        onTap: _inputDisabled ? null : () => _onNumberPressed(number),
+        customBorder: const CircleBorder(),
+        splashColor: AppColors.emeraldTint,
+        child: SizedBox(
+          width: 68,
+          height: 68,
+          child: Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
                 Text(
-                  _getLetters(number),
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.5),
-                    fontSize: AppSizes.font10,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1,
+                  number.toString(),
+                  style: AppStyles.figureLarge.copyWith(
+                    fontSize: 22,
+                    color: AppColors.textPrimary,
                   ),
                 ),
-            ],
+                if (letters.isNotEmpty)
+                  Text(
+                    letters,
+                    style: AppStyles.caption.copyWith(
+                      color: AppColors.textMuted,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 1,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -255,18 +390,25 @@ class _PinLockScreenState extends State<PinLockScreen> {
   }
 
   Widget _buildBiometricButton() {
-    if (!widget.showBiometric) return const SizedBox(width: 75, height: 75);
-    return InkWell(
-      onTap: widget.onBiometricPressed,
-      borderRadius: BorderRadius.circular(50),
-      child: SizedBox(
-        width: 75,
-        height: 75,
-        child: Center(
-          child: Icon(
-            Icons.fingerprint,
-            color: Colors.white.withValues(alpha: 0.7),
-            size: 32,
+    if (!widget.showBiometric) return const SizedBox(width: 68, height: 68);
+    return Material(
+      color: AppColors.emeraldTint,
+      shape: CircleBorder(
+        side: BorderSide(color: AppColors.emeraldBorder, width: 1),
+      ),
+      child: InkWell(
+        onTap: _inputDisabled ? null : widget.onBiometricPressed,
+        customBorder: const CircleBorder(),
+        splashColor: AppColors.emeraldTint,
+        child: SizedBox(
+          width: 68,
+          height: 68,
+          child: Center(
+            child: Icon(
+              Icons.fingerprint_rounded,
+              color: AppColors.primary,
+              size: 28,
+            ),
           ),
         ),
       ),
@@ -274,17 +416,24 @@ class _PinLockScreenState extends State<PinLockScreen> {
   }
 
   Widget _buildDeleteButton() {
-    return InkWell(
-      onTap: _onDeletePressed,
-      borderRadius: BorderRadius.circular(50),
-      child: SizedBox(
-        width: 75,
-        height: 75,
-        child: Center(
-          child: Icon(
-            Icons.backspace_outlined,
-            color: Colors.white.withValues(alpha: 0.7),
-            size: 24,
+    return Material(
+      color: AppColors.surfaceElevated,
+      shape: CircleBorder(
+        side: BorderSide(color: AppColors.hairline, width: 1),
+      ),
+      child: InkWell(
+        onTap: _inputDisabled ? null : _onDeletePressed,
+        customBorder: const CircleBorder(),
+        splashColor: AppColors.emeraldTint,
+        child: SizedBox(
+          width: 68,
+          height: 68,
+          child: Center(
+            child: Icon(
+              Icons.backspace_outlined,
+              color: AppColors.textPrimary,
+              size: 22,
+            ),
           ),
         ),
       ),

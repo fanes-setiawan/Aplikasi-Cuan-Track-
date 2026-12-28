@@ -1,30 +1,39 @@
 // ignore_for_file: deprecated_member_use
 
-import 'package:cuan_track/core/utils/app_sizes.dart';
 import 'dart:math';
+import 'package:confetti/confetti.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:confetti/confetti.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_styles.dart';
-import '../../../../core/constants/app_dimens.dart';
-import '../../../../core/utils/app_helpers.dart';
-import '../../../../core/widgets/app_shimmer.dart';
-import '../../../../core/widgets/empty_state.dart';
-import '../bloc/savings_bloc.dart';
-import '../bloc/savings_event.dart';
-import '../bloc/savings_state.dart';
 import 'package:intl/intl.dart';
-import 'add_savings_goal_screen.dart';
+
+import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_motion.dart';
+import '../../../../core/theme/app_styles.dart';
+import '../../../../core/utils/app_helpers.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/widgets/app_canvas_background.dart';
+import '../../../../core/widgets/app_shimmer.dart';
+import '../../../../core/widgets/custom_button.dart';
+import '../../../../core/widgets/empty_state.dart';
+import '../../../../core/widgets/fintech_components.dart';
+import '../../../../core/widgets/ledger_indicator.dart';
+import '../../domain/entities/savings_goal_entity.dart';
 import '../../domain/entities/savings_history_entity.dart';
+import '../bloc/savings_bloc.dart';
 import '../bloc/savings_category_bloc.dart';
 import '../bloc/savings_category_event.dart';
+import '../bloc/savings_event.dart';
+import '../bloc/savings_state.dart';
 import '../widgets/add_savings_category_sheet.dart';
+import 'add_savings_goal_screen.dart';
 
 class SavingsScreen extends StatefulWidget {
-  const SavingsScreen({super.key});
+  final bool autoLoad;
+  final String? userIdOverride;
+
+  const SavingsScreen({super.key, this.autoLoad = true, this.userIdOverride});
 
   @override
   State<SavingsScreen> createState() => _SavingsScreenState();
@@ -39,11 +48,16 @@ class _SavingsScreenState extends State<SavingsScreen> {
   @override
   void initState() {
     super.initState();
-    final user = FirebaseAuth.instance.currentUser;
-    if (user != null) {
-      _userId = user.uid;
-      context.read<SavingsBloc>().add(LoadSavingsGoals(_userId));
-      context.read<SavingsCategoryBloc>().add(LoadSavingsCategories(_userId));
+    if (widget.userIdOverride != null) {
+      _userId = widget.userIdOverride!;
+    }
+    if (widget.autoLoad) {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null) {
+        _userId = user.uid;
+        context.read<SavingsBloc>().add(LoadSavingsGoals(_userId));
+        context.read<SavingsCategoryBloc>().add(LoadSavingsCategories(_userId));
+      }
     }
   }
 
@@ -53,9 +67,24 @@ class _SavingsScreenState extends State<SavingsScreen> {
     super.dispose();
   }
 
+  Future<void> _onRefresh() async {
+    if (_userId.isEmpty) return;
+    context.read<SavingsBloc>().add(LoadSavingsGoals(_userId));
+    context.read<SavingsCategoryBloc>().add(LoadSavingsCategories(_userId));
+  }
+
+  Color _parseColor(String? hex) {
+    if (hex == null || hex.isEmpty) return AppColors.primary;
+    try {
+      return Color(int.parse(hex));
+    } catch (_) {
+      return AppColors.primary;
+    }
+  }
+
   void _showAddFundsDialog(
     BuildContext context,
-    String goalId,
+    SavingsGoalEntity goal,
     double remaining,
   ) {
     if (remaining <= 0) return;
@@ -64,26 +93,32 @@ class _SavingsScreenState extends State<SavingsScreen> {
 
     showDialog(
       context: context,
-      builder: (ctx) {
+      builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: Colors.white,
-          title: Text('Tambah Tabungan', style: AppStyles.heading2),
+          backgroundColor: AppColors.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppDimens.radiusXL),
+            side: BorderSide(color: AppColors.hairline),
+          ),
+          title: Text('Setor ke ${goal.title}', style: AppStyles.heading3),
           content: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 'Sisa target: ${AppHelpers.formatCurrencyIdr(remaining)}',
-                style: AppStyles.bodyText.copyWith(
+                style: AppStyles.caption.copyWith(
                   color: AppColors.textSecondary,
                 ),
               ),
-              SizedBox(height: AppSizes.paddingV16),
+              const SizedBox(height: AppDimens.md),
               TextFormField(
                 controller: amountController,
                 keyboardType: TextInputType.number,
                 inputFormatters: [CurrencyFormatter()],
+                style: AppStyles.figureMedium,
                 decoration: const InputDecoration(
-                  labelText: 'Nominal Rupiah',
+                  labelText: 'Nominal Setoran',
                   prefixText: 'Rp ',
                 ),
               ),
@@ -91,8 +126,13 @@ class _SavingsScreenState extends State<SavingsScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text('Batal', style: AppStyles.bodyText),
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(
+                'Batal',
+                style: AppStyles.bodyMedium.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
             ),
             ElevatedButton(
               onPressed: () {
@@ -101,24 +141,26 @@ class _SavingsScreenState extends State<SavingsScreen> {
                   '',
                 );
                 final amount = double.tryParse(numericAmount) ?? 0;
-                if (amount > 0) {
+                if (amount > 0 && _userId.isNotEmpty) {
                   context.read<SavingsBloc>().add(
                     AddFundsToGoal(
                       userId: _userId,
-                      goalId: goalId,
+                      goalId: goal.id,
                       amount: amount,
                     ),
                   );
                 }
-                Navigator.pop(context);
+                Navigator.pop(dialogContext);
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.onPrimary,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppDimens.radiusM),
+                ),
               ),
-              child: const Text(
-                'Simpan',
-                style: TextStyle(color: Colors.white),
-              ),
+              child: const Text('Simpan'),
             ),
           ],
         );
@@ -135,7 +177,7 @@ class _SavingsScreenState extends State<SavingsScreen> {
             _confettiController.play();
             AppHelpers.showSnackBar(
               context,
-              'Selamat! Anda telah mencapai target "${state.goal.title}"',
+              'Target "${state.goal.title}" tercapai!',
             );
           } else {
             AppHelpers.showSnackBar(context, 'Berhasil menambahkan tabungan');
@@ -144,159 +186,192 @@ class _SavingsScreenState extends State<SavingsScreen> {
           AppHelpers.showSnackBar(context, state.message, isError: true);
         }
       },
-      child: Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: AppBar(
+      child: AppCanvasBackground(
+        child: Scaffold(
           backgroundColor: Colors.transparent,
-          elevation: 0,
-          leading: Padding(
-            padding: const EdgeInsets.only(left: AppDimens.sm),
-            child: GestureDetector(
-              onTap: () => Navigator.pop(context),
-              child: Container(
-                margin: EdgeInsets.all(AppSizes.padding8),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.arrow_back_ios_new,
-                  color: AppColors.textPrimary,
-                  size: 16,
-                ),
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            surfaceTintColor: Colors.transparent,
+            leading: IconButton(
+              onPressed: () => Navigator.pop(context),
+              icon: Icon(
+                Icons.arrow_back_ios_new_rounded,
+                color: AppColors.textPrimary,
+                size: AppDimens.iconM,
               ),
             ),
-          ),
-          title: Text('Tabungan Saya', style: AppStyles.heading2),
-          centerTitle: false,
-          actions: [
-            IconButton(
-              onPressed: () {
-                showModalBottomSheet(
-                  context: context,
-                  isScrollControlled: true,
-                  backgroundColor: Colors.transparent,
-                  builder: (context) => const AddSavingsCategorySheet(),
-                );
-              },
-              icon: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.category_outlined, color: AppColors.primary),
-                  Text(
-                    'Tujuan',
-                    style: TextStyle(
-                      fontSize: AppSizes.font10,
-                      color: AppColors.primary,
-                    ),
+            title: Text('Tabungan & Target', style: AppStyles.heading2),
+            centerTitle: false,
+            actions: [
+              TextButton.icon(
+                onPressed: () {
+                  showModalBottomSheet(
+                    context: context,
+                    isScrollControlled: true,
+                    backgroundColor: Colors.transparent,
+                    builder: (_) => const AddSavingsCategorySheet(),
+                  );
+                },
+                icon: Icon(
+                  Icons.category_outlined,
+                  color: AppColors.primary,
+                  size: 18,
+                ),
+                label: Text(
+                  'Kategori',
+                  style: AppStyles.caption.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w600,
                   ),
-                ],
+                ),
               ),
-            ),
-            SizedBox(width: AppSizes.padding8),
-          ],
-        ),
-        body: Stack(
-          children: [
-            BlocBuilder<SavingsBloc, SavingsState>(
-              builder: (context, state) {
-                if (state is SavingsLoading) {
-                  return _buildSavingsShimmer();
-                } else if (state is SavingsLoaded) {
-                  final totalSavings = state.goals.fold(
-                    0.0,
-                    (sum, goal) => sum + goal.currentAmount,
-                  );
-                  final totalTarget = state.goals.fold(
-                    0.0,
-                    (sum, goal) => sum + goal.targetAmount,
-                  );
+              const SizedBox(width: AppDimens.xs),
+            ],
+          ),
+          body: Stack(
+            children: [
+              BlocBuilder<SavingsBloc, SavingsState>(
+                builder: (context, state) {
+                  if (state is SavingsLoading || state is SavingsInitial) {
+                    return _buildSavingsShimmer();
+                  }
 
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.all(AppDimens.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildTotalCard(totalSavings, totalTarget),
-                        const SizedBox(height: AppDimens.xl),
+                  if (state is SavingsError) {
+                    return Center(
+                      child: EmptyState(
+                        title: 'Gagal memuat tabungan',
+                        subtitle: state.message,
+                        actionLabel: 'Coba lagi',
+                        onAction: _onRefresh,
+                      ),
+                    );
+                  }
 
-                        _buildPurposeSummary(state.goals),
-                        const SizedBox(height: AppDimens.xl),
+                  if (state is SavingsLoaded) {
+                    final totalSavings = state.goals.fold(
+                      0.0,
+                      (sum, goal) => sum + goal.currentAmount,
+                    );
+                    final totalTarget = state.goals.fold(
+                      0.0,
+                      (sum, goal) => sum + goal.targetAmount,
+                    );
+                    final activeCount = state.goals
+                        .where((g) => !g.isAchieved)
+                        .length;
 
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    return RefreshIndicator(
+                      color: AppColors.primary,
+                      backgroundColor: AppColors.surfaceCard,
+                      onRefresh: _onRefresh,
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppDimens.screenHorizontal,
+                          AppDimens.sm,
+                          AppDimens.screenHorizontal,
+                          AppDimens.xl,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('Target Tabungan', style: AppStyles.heading3),
-                            Text(
-                              '${state.goals.where((g) => !g.isAchieved).length} Aktif',
-                              style: AppStyles.caption.copyWith(
+                            _buildTotalCard(totalSavings, totalTarget),
+                            if (state.goals.isNotEmpty) ...[
+                              const SizedBox(height: AppDimens.lg),
+                              _buildPurposeSummary(state.goals),
+                            ],
+                            const SizedBox(height: AppDimens.lg),
+                            FintechSectionHeader(
+                              title: 'Target Impian',
+                              trailing: FintechStatusBadge(
+                                label: '$activeCount Aktif',
                                 color: AppColors.primary,
-                                fontWeight: FontWeight.bold,
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: AppDimens.md),
-
-                        if (state.goals.isEmpty)
-                          const EmptyState(
-                            title: 'Belum ada target',
-                            subtitle:
-                                'Buat target tabungan untuk memotivasi Anda mencapai impian.',
-                            imageWidth: 120,
-                          )
-                        else
-                          ...state.goals.map((goal) => _buildGoalItem(goal)),
-
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('Riwayat Menabung', style: AppStyles.heading3),
-                            Text(
-                              'Lihat Semua',
-                              style: AppStyles.caption.copyWith(
-                                color: AppColors.textSecondary,
+                            const SizedBox(height: AppDimens.s12),
+                            if (state.goals.isEmpty)
+                              Container(
+                                decoration: BoxDecoration(
+                                  color: AppColors.surfaceSection,
+                                  borderRadius: BorderRadius.circular(
+                                    AppDimens.radiusXL,
+                                  ),
+                                ),
+                                child: EmptyState(
+                                  title: 'Belum ada target tabungan',
+                                  subtitle:
+                                      'Buat target tabungan untuk memantau progres tujuan finansial Anda.',
+                                  actionLabel: 'Tambah Target Baru',
+                                  onAction: () {
+                                    Navigator.push(
+                                      context,
+                                      AppMotion.route(
+                                        const AddSavingsGoalScreen(),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              )
+                            else
+                              ...state.goals.map(
+                                (goal) => _buildGoalItem(goal),
                               ),
+                            const SizedBox(height: AppDimens.lg),
+                            const FintechSectionHeader(
+                              title: 'Riwayat Menabung',
                             ),
+                            const SizedBox(height: AppDimens.s12),
+                            _buildHistoryList(state.history),
                           ],
                         ),
-                        const SizedBox(height: AppDimens.md),
-                        _buildHistoryPlaceholder(state.history),
-                      ],
-                    ),
+                      ),
+                    );
+                  }
+                  return const SizedBox.shrink();
+                },
+              ),
+              Align(
+                alignment: Alignment.topCenter,
+                child: ConfettiWidget(
+                  confettiController: _confettiController,
+                  blastDirection: pi / 2,
+                  maxBlastForce: 5,
+                  minBlastForce: 2,
+                  emissionFrequency: 0.05,
+                  numberOfParticles: 40,
+                  gravity: 0.1,
+                ),
+              ),
+            ],
+          ),
+          bottomNavigationBar: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppDimens.screenHorizontal,
+                AppDimens.sm,
+                AppDimens.screenHorizontal,
+                AppDimens.md,
+              ),
+              child: CustomButton(
+                text: 'Tambah Target Baru',
+                usePill: true,
+                height: AppDimens.buttonHeightL,
+                gradient: AppColors.primaryButtonGradient,
+                icon: Icon(
+                  Icons.add_rounded,
+                  color: AppColors.onPrimary,
+                  size: 20,
+                ),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    AppMotion.route(const AddSavingsGoalScreen()),
                   );
-                }
-                return const SizedBox.shrink();
-              },
-            ),
-            Align(
-              alignment: Alignment.topCenter,
-              child: ConfettiWidget(
-                confettiController: _confettiController,
-                blastDirection: pi / 2,
-                maxBlastForce: 5,
-                minBlastForce: 2,
-                emissionFrequency: 0.05,
-                numberOfParticles: 50,
-                gravity: 0.1,
+                },
               ),
             ),
-          ],
-        ),
-        floatingActionButton: FloatingActionButton.extended(
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const AddSavingsGoalScreen(),
-              ),
-            );
-          },
-          backgroundColor: AppColors.primary,
-          icon: const Icon(Icons.add_circle_outline, color: Colors.white),
-          label: const Text(
-            'Tambah Target',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
           ),
         ),
       ),
@@ -304,218 +379,216 @@ class _SavingsScreenState extends State<SavingsScreen> {
   }
 
   Widget _buildTotalCard(double total, double totalTarget) {
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(AppDimens.radiusL),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.3),
-            blurRadius: 15,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Stack(
+    final remaining = (totalTarget - total).clamp(0.0, double.infinity);
+    final double overallProgress = totalTarget > 0
+        ? (total / totalTarget).clamp(0.0, 1.0)
+        : 0.0;
+    final int pct = (overallProgress * 100).round();
+
+    return FintechHeroCard(
+      padding: const EdgeInsets.all(AppDimens.s20),
+      gradient: AppColors.aiAccentGradient,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Positioned(
-            right: -20,
-            bottom: -20,
-            child: Icon(
-              Icons.savings,
-              size: 150,
-              color: Colors.white.withValues(alpha: 0.05),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(AppDimens.xl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Row(
+            children: [
+              FintechIconBadge(
+                icon: Icons.savings_rounded,
+                color: AppColors.emeraldBright,
+                size: 48,
+                iconSize: 24,
+                isCircle: true,
+              ),
+              const SizedBox(width: AppDimens.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       'Total Tabungan',
                       style: AppStyles.caption.copyWith(
-                        color: Colors.white.withValues(alpha: 0.9),
+                        color: AppColors.textSecondary,
                       ),
                     ),
-                    const Icon(Icons.credit_card, color: Colors.white70),
-                  ],
-                ),
-                Text(
-                  AppHelpers.formatCurrencyIdr(total),
-                  style: AppStyles.heading1.copyWith(
-                    color: Colors.white,
-                    fontSize: 28,
-                    letterSpacing: -0.5,
-                  ),
-                ),
-                const SizedBox(height: AppDimens.md),
-                Divider(color: Colors.white.withValues(alpha: 0.2)),
-                const SizedBox(height: AppDimens.md),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'TOTAL TARGET',
-                          style: AppStyles.caption.copyWith(
-                            color: Colors.white.withValues(alpha: 0.7),
-                            fontSize: AppSizes.font10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        Text(
-                          AppHelpers.formatCurrencyIdr(totalTarget),
-                          style: AppStyles.bodyText.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text(
-                          'SISA TARGET',
-                          style: AppStyles.caption.copyWith(
-                            color: Colors.white.withValues(alpha: 0.7),
-                            fontSize: AppSizes.font10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        Text(
-                          AppHelpers.formatCurrencyIdr(
-                            totalTarget - total > 0 ? totalTarget - total : 0,
-                          ),
-                          style: AppStyles.bodyText.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        AppHelpers.formatCurrencyIdr(total),
+                        style: AppStyles.figureHero.copyWith(fontSize: 28),
+                      ),
                     ),
                   ],
                 ),
-              ],
+              ),
+              if (totalTarget > 0)
+                FintechStatusBadge(
+                  label: '$pct%',
+                  color: AppColors.emeraldBright,
+                ),
+            ],
+          ),
+          if (totalTarget > 0) ...[
+            const SizedBox(height: AppDimens.md),
+            FintechProgressBar(
+              progress: overallProgress,
+              color: AppColors.emeraldBright,
+              trackColor: Colors.black.withValues(alpha: 0.28),
+              height: 6,
             ),
+          ],
+          const SizedBox(height: AppDimens.md),
+          Divider(height: 1, color: AppColors.hairline),
+          const SizedBox(height: AppDimens.s12),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Total Target', style: AppStyles.caption),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        AppHelpers.formatCurrencyIdr(totalTarget),
+                        style: AppStyles.figureCompact,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppDimens.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text('Sisa Target', style: AppStyles.caption),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        AppHelpers.formatCurrencyIdr(remaining),
+                        style: AppStyles.figureCompact.copyWith(
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildPurposeSummary(List<dynamic> goals) {
-    if (goals.isEmpty) return const SizedBox.shrink();
-
+  Widget _buildPurposeSummary(List<SavingsGoalEntity> goals) {
     final Map<String, Map<String, dynamic>> summary = {};
-    for (var goal in goals) {
-      final name = goal.categoryName ?? 'Lainnya';
-      if (!summary.containsKey(name)) {
-        summary[name] = {
+    for (final goal in goals) {
+      final name = (goal.categoryName?.isNotEmpty == true)
+          ? goal.categoryName!
+          : 'Lainnya';
+      summary.putIfAbsent(
+        name,
+        () => {
           'target': 0.0,
           'collected': 0.0,
           'icon': goal.categoryIconName,
           'color': goal.categoryColorHex,
-        };
-      }
-      summary[name]!['target'] += goal.targetAmount;
-      summary[name]!['collected'] += goal.currentAmount;
+        },
+      );
+      summary[name]!['target'] =
+          (summary[name]!['target'] as double) + goal.targetAmount;
+      summary[name]!['collected'] =
+          (summary[name]!['collected'] as double) + goal.currentAmount;
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Ringkasan per Tujuan Nabung', style: AppStyles.heading3),
-        const SizedBox(height: AppDimens.md),
+        const FintechSectionHeader(title: 'Ringkasan per Kategori'),
+        const SizedBox(height: AppDimens.s12),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             children: summary.entries.map((entry) {
-              final progress =
-                  (entry.value['collected'] / entry.value['target']).clamp(
-                    0.0,
-                    1.0,
-                  );
-              final icon = AppHelpers.getCategoryIcon(entry.value['icon']);
-              final color = entry.value['color'] != null
-                  ? Color(int.parse(entry.value['color']))
-                  : AppColors.primary;
+              final target = entry.value['target'] as double;
+              final collected = entry.value['collected'] as double;
+              final progress = target > 0
+                  ? (collected / target).clamp(0.0, 1.0)
+                  : 0.0;
+              final icon = AppHelpers.getCategoryIcon(
+                entry.value['icon'] as String?,
+              );
+              final color = _parseColor(entry.value['color'] as String?);
 
               return Container(
-                width: 200,
-                margin: const EdgeInsets.only(right: AppDimens.md),
-                padding: const EdgeInsets.all(AppDimens.md),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(AppDimens.radiusM),
-                  border: Border.all(
-                    color: AppColors.divider.withValues(alpha: 0.5),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(icon, size: 16, color: color),
-                        SizedBox(width: AppSizes.padding8),
-                        Expanded(
-                          child: Text(
-                            entry.key,
-                            style: AppStyles.bodyText.copyWith(
-                              fontWeight: FontWeight.bold,
+                width: 196,
+                margin: const EdgeInsets.only(right: 10),
+                child: FintechCard(
+                  padding: const EdgeInsets.all(AppDimens.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          FintechIconBadge(
+                            icon: icon,
+                            color: color,
+                            size: 32,
+                            iconSize: 16,
+                          ),
+                          const SizedBox(width: AppDimens.sm),
+                          Expanded(
+                            child: Text(
+                              entry.key,
+                              style: AppStyles.bodyMedium,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: AppSizes.paddingV12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '${(progress * 100).toStringAsFixed(0)}%',
-                          style: AppStyles.caption.copyWith(
-                            color: AppColors.primary,
-                            fontWeight: FontWeight.bold,
+                        ],
+                      ),
+                      const SizedBox(height: AppDimens.s12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            '${(progress * 100).round()}%',
+                            style: AppStyles.percentMono.copyWith(color: color),
                           ),
-                        ),
-                        Text(
-                          AppHelpers.formatCurrencyIdr(entry.value['target']),
-                          style: AppStyles.caption.copyWith(fontSize: 9),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: AppSizes.paddingV4),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 4,
-                        backgroundColor: AppColors.divider.withValues(
-                          alpha: 0.3,
-                        ),
-                        color: AppColors.primary,
+                          Flexible(
+                            child: Text(
+                              AppHelpers.formatCurrencyIdr(target),
+                              style: AppStyles.metaMono.copyWith(
+                                fontSize: 10.5,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    SizedBox(height: AppSizes.paddingV8),
-                    Text(
-                      'Terkumpul: ${AppHelpers.formatCurrencyIdr(entry.value['collected'])}',
-                      style: AppStyles.caption.copyWith(
-                        color: AppColors.textSecondary,
-                        fontSize: AppSizes.font10,
+                      const SizedBox(height: 6),
+                      FintechProgressBar(
+                        progress: progress,
+                        color: color,
+                        height: 5,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 6),
+                      Text(
+                        'Terkumpul: ${AppHelpers.formatCurrencyIdr(collected)}',
+                        style: AppStyles.caption.copyWith(fontSize: 10.5),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
               );
             }).toList(),
@@ -525,244 +598,133 @@ class _SavingsScreenState extends State<SavingsScreen> {
     );
   }
 
-  void _showGoalActions(BuildContext context, dynamic goal) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (context) {
-        return Container(
-          padding: EdgeInsets.symmetric(vertical: AppSizes.paddingV20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: AppSizes.paddingV4,
-                decoration: BoxDecoration(
-                  color: Colors.grey[300],
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              SizedBox(height: AppSizes.paddingV20),
-              ListTile(
-                leading: const Icon(Icons.edit_outlined, color: Colors.blue),
-                title: const Text('Edit Target'),
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => AddSavingsGoalScreen(goal: goal),
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: Colors.red),
-                title: const Text('Hapus Target'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _showDeleteConfirmation(context, goal);
-                },
-              ),
-            ],
-          ),
-        );
-      },
+  Widget _buildGoalItem(SavingsGoalEntity goal) {
+    final double rawProgress = goal.targetAmount > 0
+        ? goal.currentAmount / goal.targetAmount
+        : 0.0;
+    final double clampedProgress = rawProgress.clamp(0.0, 1.0);
+    final int pct = (clampedProgress * 100).round();
+    final double remaining = (goal.targetAmount - goal.currentAmount).clamp(
+      0.0,
+      double.infinity,
     );
-  }
-
-  void _showDeleteConfirmation(BuildContext context, dynamic goal) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Hapus Target'),
-        content: Text(
-          'Apakah Anda yakin ingin menghapus target "${goal.title}"?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
-          ),
-          TextButton(
-            onPressed: () {
-              context.read<SavingsBloc>().add(
-                DeleteSavingsGoal(_userId, goal.id),
-              );
-              Navigator.pop(ctx);
-            },
-            child: const Text('Hapus', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGoalItem(dynamic goal) {
-    final progress = (goal.currentAmount / goal.targetAmount).clamp(0.0, 1.0);
-    final remaining = goal.targetAmount - goal.currentAmount;
-
     final IconData icon = AppHelpers.getCategoryIcon(goal.categoryIconName);
-    final Color iconColor = goal.categoryColorHex != null
-        ? Color(int.parse(goal.categoryColorHex))
-        : AppColors.primary;
-    final Color iconBgColor = iconColor.withValues(alpha: 0.1);
+    final Color iconColor = _parseColor(goal.categoryColorHex);
+    final Color barColor = goal.isAchieved
+        ? AppColors.positive
+        : (pct >= 60 ? AppColors.primary : AppColors.warning);
 
-    final monthNames = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'Mei',
-      'Jun',
-      'Jul',
-      'Agt',
-      'Sep',
-      'Okt',
-      'Nov',
-      'Des',
-    ];
-    final dateStr =
-        'Target: ${monthNames[goal.deadline.month - 1]} ${goal.deadline.year}';
+    final dateStr = DateFormat('MMM yyyy', 'id_ID').format(goal.deadline);
 
-    return GestureDetector(
-      onTap: () {
-        if (!goal.isAchieved) {
-          _showAddFundsDialog(context, goal.id, remaining);
-        }
-      },
-      child: Container(
-        margin: const EdgeInsets.only(bottom: AppDimens.md),
-        padding: const EdgeInsets.all(AppDimens.lg),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(AppDimens.radiusL),
-        ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppDimens.s12),
+      child: FintechCard(
+        onTap: () {
+          if (!goal.isAchieved) {
+            _showAddFundsDialog(context, goal, remaining);
+          }
+        },
+        borderColor: goal.isAchieved
+            ? AppColors.emeraldBorder
+            : AppColors.hairline,
         child: Column(
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: iconBgColor,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Icon(icon, color: iconColor, size: 24),
-                    ),
-                    const SizedBox(width: AppDimens.md),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(goal.title, style: AppStyles.heading3),
-                        Row(
-                          children: [
-                            Text(
-                              dateStr,
-                              style: AppStyles.caption.copyWith(
-                                color: AppColors.textHint,
-                              ),
-                            ),
-                            if (goal.categoryName != null) ...[
-                              SizedBox(width: AppSizes.padding8),
-                              Container(
-                                width: AppSizes.padding4,
-                                height: AppSizes.paddingV4,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.textHint,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              SizedBox(width: AppSizes.padding8),
-                              Text(
-                                goal.categoryName!,
-                                style: AppStyles.caption.copyWith(
-                                  color: iconColor.withValues(alpha: 0.8),
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
+                FintechIconBadge(
+                  icon: icon,
+                  color: iconColor,
+                  size: 46,
+                  iconSize: 22,
+                  isCircle: true,
                 ),
-                Row(
-                  children: [
-                    Text(
-                      '${(progress * 100).toStringAsFixed(0)}%',
-                      style: AppStyles.bodyText.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.bold,
+                const SizedBox(width: AppDimens.s12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              goal.title,
+                              style: AppStyles.bodyMedium.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          FintechStatusBadge(
+                            label: goal.isAchieved ? 'Tercapai' : 'Aktif',
+                            color: goal.isAchieved
+                                ? AppColors.positive
+                                : AppColors.primary,
+                          ),
+                        ],
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.more_vert, size: 20),
-                      onPressed: () => _showGoalActions(context, goal),
-                    ),
-                  ],
+                      const SizedBox(height: 3),
+                      Text(
+                        '${AppHelpers.formatCurrencyIdr(goal.currentAmount)} / ${AppHelpers.formatCurrencyIdr(goal.targetAmount)}',
+                        style: AppStyles.metaMono.copyWith(
+                          fontSize: 11.5,
+                          color: AppColors.textSecondary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    Icons.more_vert_rounded,
+                    color: AppColors.textMuted,
+                    size: 19,
+                  ),
+                  onPressed: () => _showGoalActions(context, goal, remaining),
                 ),
               ],
             ),
-            const SizedBox(height: AppDimens.md),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: LinearProgressIndicator(
-                value: progress,
-                minHeight: 8,
-                backgroundColor: AppColors.divider.withValues(alpha: 0.5),
-                color: AppColors.primary,
-              ),
+            const SizedBox(height: AppDimens.s12),
+            Row(
+              children: [
+                Expanded(
+                  child: FintechProgressBar(
+                    progress: clampedProgress,
+                    color: barColor,
+                    height: 7,
+                  ),
+                ),
+                const SizedBox(width: AppDimens.s12),
+                Text(
+                  '$pct%',
+                  style: AppStyles.percentMono.copyWith(color: barColor),
+                ),
+              ],
             ),
             const SizedBox(height: AppDimens.sm),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'TERKUMPUL',
-                      style: AppStyles.caption.copyWith(
-                        color: AppColors.textHint,
-                        fontSize: AppSizes.font10,
-                      ),
-                    ),
-                    Text(
-                      AppHelpers.formatCurrencyIdr(goal.currentAmount),
-                      style: AppStyles.bodyText.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
+                Text(
+                  goal.categoryName?.isNotEmpty == true
+                      ? '${goal.categoryName} · Target $dateStr'
+                      : 'Target $dateStr',
+                  style: AppStyles.caption.copyWith(fontSize: 11),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      'KURANG',
-                      style: AppStyles.caption.copyWith(
-                        color: AppColors.textHint,
-                        fontSize: AppSizes.font10,
-                      ),
-                    ),
-                    Text(
-                      AppHelpers.formatCurrencyIdr(
-                        remaining > 0 ? remaining : 0.0,
-                      ),
-                      style: AppStyles.bodyText.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
+                Text(
+                  goal.isAchieved
+                      ? 'Target selesai'
+                      : 'Kurang ${AppHelpers.formatCurrencyIdr(remaining)}',
+                  style: AppStyles.caption.copyWith(
+                    fontSize: 11,
+                    color: goal.isAchieved
+                        ? AppColors.positive
+                        : AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -772,126 +734,232 @@ class _SavingsScreenState extends State<SavingsScreen> {
     );
   }
 
-  Widget _buildHistoryPlaceholder(List<SavingsHistoryEntity> history) {
-    if (history.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppDimens.lg),
-          child: Text(
-            'Belum ada riwayat menabung',
-            style: AppStyles.caption.copyWith(color: AppColors.textHint),
-          ),
+  void _showGoalActions(
+    BuildContext context,
+    SavingsGoalEntity goal,
+    double remaining,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.surfaceCard,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppDimens.radiusXL),
         ),
-      );
-    }
-
-    return Column(
-      children: history.map((item) => _buildHistoryItem(item)).toList(),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: AppDimens.s12),
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceElevated,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: AppDimens.md),
+              if (!goal.isAchieved)
+                ListTile(
+                  leading: Icon(
+                    Icons.add_card_rounded,
+                    color: AppColors.primary,
+                  ),
+                  title: Text('Setor Dana', style: AppStyles.bodyMedium),
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _showAddFundsDialog(context, goal, remaining);
+                  },
+                ),
+              ListTile(
+                leading: Icon(Icons.edit_outlined, color: AppColors.info),
+                title: Text('Edit Target', style: AppStyles.bodyMedium),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  Navigator.push(
+                    context,
+                    AppMotion.route(AddSavingsGoalScreen(goal: goal)),
+                  );
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  Icons.delete_outline_rounded,
+                  color: AppColors.negative,
+                ),
+                title: Text(
+                  'Hapus Target',
+                  style: AppStyles.bodyMedium.copyWith(
+                    color: AppColors.negative,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _showDeleteConfirmation(context, goal);
+                },
+              ),
+              const SizedBox(height: AppDimens.sm),
+            ],
+          ),
+        );
+      },
     );
   }
 
-  Widget _buildHistoryItem(SavingsHistoryEntity item) {
-    final dateStr = DateFormat('dd MMM yyyy, HH:mm').format(item.date);
-    final amountStr = '+${AppHelpers.formatCurrencyIdr(item.amount)}';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: AppDimens.sm),
-      padding: const EdgeInsets.all(AppDimens.md),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(AppDimens.radiusM),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: const BoxDecoration(
-              color: Color(0xFFE8F5E9),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.savings_outlined,
-              color: AppColors.primary,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: AppDimens.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Setoran - ${item.goalTitle}',
-                  style: AppStyles.bodyText.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Text(
-                  dateStr,
-                  style: AppStyles.caption.copyWith(color: AppColors.textHint),
-                ),
-              ],
+  void _showDeleteConfirmation(BuildContext context, SavingsGoalEntity goal) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surfaceCard,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppDimens.radiusXL),
+          side: BorderSide(color: AppColors.hairline),
+        ),
+        title: Text('Hapus Target', style: AppStyles.heading3),
+        content: Text(
+          'Apakah Anda yakin ingin menghapus target "${goal.title}"?',
+          style: AppStyles.bodyTextSecondary,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(
+              'Batal',
+              style: AppStyles.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+              ),
             ),
           ),
-          Text(
-            amountStr,
-            style: AppStyles.bodyText.copyWith(
-              color: AppColors.primary,
-              fontWeight: FontWeight.bold,
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.negative,
+              foregroundColor: Colors.white,
+              elevation: 0,
             ),
+            onPressed: () {
+              context.read<SavingsBloc>().add(
+                DeleteSavingsGoal(_userId, goal.id),
+              );
+              Navigator.pop(ctx);
+            },
+            child: const Text('Hapus'),
           ),
         ],
       ),
     );
   }
 
+  Widget _buildHistoryList(List<SavingsHistoryEntity> history) {
+    if (history.isEmpty) {
+      return const FintechCard(
+        child: EmptyState(
+          title: 'Belum ada riwayat setoran',
+          subtitle: 'Ketuk salah satu target di atas untuk mulai menabung.',
+          padding: EdgeInsets.symmetric(vertical: AppDimens.md),
+        ),
+      );
+    }
+
+    return FintechCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        children: history.asMap().entries.map((entry) {
+          final item = entry.value;
+          final isLast = entry.key == history.length - 1;
+          final dateStr = DateFormat(
+            'dd MMM yyyy, HH:mm',
+            'id_ID',
+          ).format(item.date);
+          return Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppDimens.md,
+                  vertical: AppDimens.s12,
+                ),
+                child: Row(
+                  children: [
+                    const LedgerIndicator.income(height: 28),
+                    const SizedBox(width: AppDimens.s12),
+                    FintechIconBadge(
+                      icon: Icons.savings_outlined,
+                      color: AppColors.positive,
+                      size: 36,
+                      iconSize: 17,
+                      isCircle: true,
+                    ),
+                    const SizedBox(width: AppDimens.s12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Setoran · ${item.goalTitle}',
+                            style: AppStyles.bodyMedium,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(dateStr, style: AppStyles.caption),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppDimens.sm),
+                    Text(
+                      '+${AppHelpers.formatCurrencyIdr(item.amount)}',
+                      style: AppStyles.figureCompact.copyWith(
+                        color: AppColors.positive,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!isLast)
+                Divider(
+                  height: 1,
+                  color: AppColors.hairline,
+                  indent: AppDimens.md,
+                  endIndent: AppDimens.md,
+                ),
+            ],
+          );
+        }).toList(),
+      ),
+    );
+  }
+
   Widget _buildSavingsShimmer() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppDimens.md),
+      padding: const EdgeInsets.all(AppDimens.screenHorizontal),
       child: AppShimmer(
         child: Column(
           children: [
             AppShimmer.rectangular(
-              height: 180,
-              borderRadius: AppDimens.radiusL,
+              height: 158,
+              borderRadius: AppDimens.radiusCard,
             ),
-            const SizedBox(height: AppDimens.xl),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                AppShimmer.rectangular(width: 150, height: AppSizes.paddingV24),
-                AppShimmer.rectangular(width: 60, height: 14),
-              ],
-            ),
-            const SizedBox(height: AppDimens.md),
+            const SizedBox(height: AppDimens.lg),
             ...List.generate(
               2,
-              (index) => Padding(
-                padding: const EdgeInsets.only(bottom: AppDimens.md),
+              (_) => Padding(
+                padding: const EdgeInsets.only(bottom: AppDimens.s12),
                 child: AppShimmer.rectangular(
-                  height: 150,
-                  borderRadius: AppDimens.radiusL,
+                  height: 122,
+                  borderRadius: AppDimens.radiusCard,
                 ),
               ),
             ),
             const SizedBox(height: AppDimens.md),
-            AppShimmer.rectangular(height: 56, borderRadius: AppDimens.radiusM),
-            const SizedBox(height: AppDimens.xl),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                AppShimmer.rectangular(width: 150, height: AppSizes.paddingV24),
-                AppShimmer.rectangular(width: 80, height: 14),
-              ],
-            ),
-            const SizedBox(height: AppDimens.md),
             ...List.generate(
-              3,
-              (index) => Padding(
+              2,
+              (_) => Padding(
                 padding: const EdgeInsets.only(bottom: AppDimens.sm),
                 child: AppShimmer.rectangular(
-                  height: 70,
-                  borderRadius: AppDimens.radiusM,
+                  height: 64,
+                  borderRadius: AppDimens.radiusCard,
                 ),
               ),
             ),
