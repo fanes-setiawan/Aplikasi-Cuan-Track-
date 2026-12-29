@@ -314,7 +314,7 @@ class _ReceiptAnalysisSheetState extends State<ReceiptAnalysisSheet> {
           if (_isIncome) {
             AudioService().playIncome();
           } else {
-            AudioService().playSuccess();
+            AudioService().playExpense();
           }
           final userId =
               widget.userIdOverride ?? FirebaseAuth.instance.currentUser?.uid;
@@ -365,18 +365,26 @@ class _ReceiptAnalysisSheetState extends State<ReceiptAnalysisSheet> {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(AppDimens.radiusM),
-                      child: Image.file(
-                        File(widget.imagePath),
-                        width: 52,
-                        height: 52,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => FintechIconBadge(
-                          icon: Icons.receipt_long_rounded,
-                          color: AppColors.primary,
-                          size: 52,
-                          iconSize: 24,
-                        ),
-                      ),
+                      child: widget.imagePath.toLowerCase().endsWith('.pdf')
+                          ? FintechIconBadge(
+                              key: const Key('receipt_pdf_preview_badge'),
+                              icon: Icons.picture_as_pdf_rounded,
+                              color: AppColors.primary,
+                              size: 52,
+                              iconSize: 26,
+                            )
+                          : Image.file(
+                              File(widget.imagePath),
+                              width: 52,
+                              height: 52,
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => FintechIconBadge(
+                                icon: Icons.receipt_long_rounded,
+                                color: AppColors.primary,
+                                size: 52,
+                                iconSize: 24,
+                              ),
+                            ),
                     ),
                     const SizedBox(width: AppDimens.s12),
                     Expanded(

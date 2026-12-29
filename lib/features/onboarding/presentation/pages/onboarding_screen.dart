@@ -6,9 +6,7 @@ import 'package:cuan_track/core/widgets/app_canvas_background.dart';
 import 'package:cuan_track/core/widgets/cuan_flow_logo.dart';
 import 'package:cuan_track/core/widgets/custom_button.dart';
 import 'package:cuan_track/core/widgets/fintech_components.dart';
-import 'package:cuan_track/features/onboarding/presentation/widgets/animations/scene_1_receipt_anim.dart';
-import 'package:cuan_track/features/onboarding/presentation/widgets/animations/scene_2_budget_anim.dart';
-import 'package:cuan_track/features/onboarding/presentation/widgets/animations/scene_3_rocket_anim.dart';
+import 'package:cuan_track/features/onboarding/presentation/widgets/onboarding_illustrations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -18,14 +16,14 @@ import '../../../auth/presentation/pages/login_screen.dart';
 import '../cubit/onboarding_cubit.dart';
 
 class OnboardingModel {
-  final Widget animationWidget;
+  final Widget illustration;
   final String badgeLabel;
   final String title;
   final String subtitle;
   final String btnText;
 
-  OnboardingModel({
-    required this.animationWidget,
+  const OnboardingModel({
+    required this.illustration,
     required this.badgeLabel,
     required this.title,
     required this.subtitle,
@@ -49,29 +47,29 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.initState();
     _pageController = PageController(initialPage: 0);
 
-    _pages = [
+    _pages = const [
       OnboardingModel(
-        animationWidget: const Scene1ReceiptAnim(),
-        badgeLabel: 'Pencatatan Cerdas',
-        title: 'Catat setiap transaksi',
+        illustration: OnboardingSmartCaptureIllustration(),
+        badgeLabel: 'Smart Capture',
+        title: 'Semua transaksi, cukup satu aplikasi',
         subtitle:
-            'Pantau pemasukan dan pengeluaran harian dalam satu buku kas yang rapi',
+            'Scan struk menggunakan kamera atau impor bukti transaksi untuk membantu pencatatan otomatis.',
         btnText: 'Lanjut',
       ),
       OnboardingModel(
-        animationWidget: const Scene2BudgetAnim(),
-        badgeLabel: 'Kontrol Anggaran',
-        title: 'Tetapkan batas anggaran',
+        illustration: OnboardingSmartImportIllustration(),
+        badgeLabel: 'Smart Import',
+        title: 'Teruskan bukti transfer dengan mudah',
         subtitle:
-            'Atur batas pengeluaran bulanan per kategori dan pantau realisasinya secara langsung',
+            'Bagikan bukti dari mobile banking, DANA, GoPay, OVO, atau aplikasi lain ke Cuan Track.',
         btnText: 'Lanjut',
       ),
       OnboardingModel(
-        animationWidget: const Scene3RocketAnim(),
-        badgeLabel: 'Target & Privasi',
-        title: 'Pantau tabungan dan hutang',
+        illustration: OnboardingAssistantIllustration(),
+        badgeLabel: 'Personal Finance',
+        title: 'Keuangan lebih terarah bersama asistenmu',
         subtitle:
-            'Catat target tabungan, cicilan, serta piutang dalam format yang jelas dan terenkripsi',
+            'Pahami pengeluaran, pantau anggaran, dan rencanakan tabungan dengan bantuan Asisten Keuangan.',
         btnText: 'Mulai',
       ),
     ];
@@ -83,12 +81,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  void _goToNextPage(int currentIndex) {
+  void _goToNextPage(BuildContext context, int currentIndex) {
     if (currentIndex < _pages.length - 1) {
-      _pageController.nextPage(
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.easeInOut,
-      );
+      final reduceMotion =
+          MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+      if (reduceMotion) {
+        _pageController.jumpToPage(currentIndex + 1);
+      } else {
+        _pageController.nextPage(
+          duration: const Duration(milliseconds: 360),
+          curve: AppMotion.curveStandard,
+        );
+      }
     } else {
       _finishOnboarding();
     }
@@ -107,61 +111,46 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     Theme.of(context);
     final isLight = AppColors.isLight;
-    SystemChrome.setSystemUIOverlayStyle(
-      (isLight ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
-          .copyWith(
-            statusBarColor: Colors.transparent,
-            systemNavigationBarColor: AppColors.background,
-          ),
-    );
+    final overlayStyle =
+        (isLight ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light)
+            .copyWith(
+              statusBarColor: Colors.transparent,
+              systemNavigationBarColor: AppColors.background,
+            );
 
-    return BlocProvider(
-      create: (context) => OnboardingCubit(),
-      child: BlocBuilder<OnboardingCubit, int>(
-        builder: (context, currentIndex) {
-          return AppCanvasBackground(
-            child: Scaffold(
-              backgroundColor: Colors.transparent,
-              body: Stack(
-                children: [
-                  Positioned(
-                    top: -80,
-                    left: 0,
-                    right: 0,
-                    height: 360,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: AppColors.ambientEmeraldGlow,
-                      ),
-                    ),
-                  ),
-                  SafeArea(
-                    child: Column(
-                      children: [
-                        _buildHeader(currentIndex),
-                        Expanded(
-                          child: PageView.builder(
-                            controller: _pageController,
-                            onPageChanged: (index) {
-                              context.read<OnboardingCubit>().pageChanged(
-                                index,
-                              );
-                            },
-                            itemCount: _pages.length,
-                            itemBuilder: (context, index) {
-                              return _buildPageContent(_pages[index]);
-                            },
-                          ),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: BlocProvider(
+        create: (context) => OnboardingCubit(),
+        child: BlocBuilder<OnboardingCubit, int>(
+          builder: (context, currentIndex) {
+            return AppCanvasBackground(
+              child: Scaffold(
+                backgroundColor: Colors.transparent,
+                body: SafeArea(
+                  child: Column(
+                    children: [
+                      _buildHeader(currentIndex),
+                      Expanded(
+                        child: PageView.builder(
+                          controller: _pageController,
+                          onPageChanged: (index) {
+                            context.read<OnboardingCubit>().pageChanged(index);
+                          },
+                          itemCount: _pages.length,
+                          itemBuilder: (context, index) {
+                            return _buildPageContent(_pages[index]);
+                          },
                         ),
-                        _buildFooter(context, currentIndex),
-                      ],
-                    ),
+                      ),
+                      _buildFooter(context, currentIndex),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -215,30 +204,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const SizedBox(height: AppDimens.md),
-          FintechCard(
-            gradient: AppColors.cardTonalGradient,
-            borderColor: AppColors.hairlineStrong,
-            radius: AppDimens.radiusHero,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppDimens.md,
-              vertical: AppDimens.lg,
-            ),
-            child: Center(child: page.animationWidget),
-          ),
+          const SizedBox(height: AppDimens.sm),
+          page.illustration,
           const SizedBox(height: AppDimens.lg),
           FintechStatusBadge(label: page.badgeLabel, color: AppColors.primary),
           const SizedBox(height: AppDimens.s12),
           Text(
             page.title,
             textAlign: TextAlign.center,
-            style: AppStyles.heading1.copyWith(fontWeight: FontWeight.w600),
+            style: AppStyles.heading1.copyWith(
+              fontWeight: FontWeight.w700,
+              height: 1.25,
+            ),
           ),
           const SizedBox(height: AppDimens.s12),
-          Text(
-            page.subtitle,
-            textAlign: TextAlign.center,
-            style: AppStyles.bodyTextSecondary.copyWith(height: 1.5),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppDimens.xs),
+            child: Text(
+              page.subtitle,
+              textAlign: TextAlign.center,
+              style: AppStyles.bodyTextSecondary.copyWith(height: 1.5),
+            ),
           ),
         ],
       ),
@@ -246,6 +232,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Widget _buildFooter(BuildContext context, int index) {
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppDimens.lg,
@@ -261,7 +248,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             children: List.generate(
               _pages.length,
               (dotIndex) => AnimatedContainer(
-                duration: AppDimens.durationEnter,
+                duration: reduceMotion
+                    ? Duration.zero
+                    : AppDimens.durationEnter,
                 curve: AppDimens.motionCurve,
                 margin: const EdgeInsets.symmetric(horizontal: AppDimens.xs),
                 height: 6,
@@ -281,7 +270,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             usePill: true,
             gradient: AppColors.primaryButtonGradient,
             height: AppDimens.buttonHeightL,
-            onPressed: () => _goToNextPage(index),
+            onPressed: () => _goToNextPage(context, index),
           ),
           const SizedBox(height: AppDimens.xs),
         ],

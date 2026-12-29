@@ -47,6 +47,10 @@
 		<true/>
 		<key>NSFaceIDUsageDescription</key>
 		<string>Aplikasi ini memerlukan akses FaceID untuk keamanan akun Anda.</string>
+		<key>NSCameraUsageDescription</key>
+		<string>Aplikasi ini memerlukan akses kamera untuk memindai struk dan bukti transaksi Anda.</string>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>Aplikasi ini memerlukan akses galeri saat Anda memilih foto struk transaksi secara manual.</string>
 		<key>GADApplicationIdentifier</key>
 		<string>ca-app-pub-3940256099942544~1458002511</string>
 		<key>UIStatusBarHidden</key>

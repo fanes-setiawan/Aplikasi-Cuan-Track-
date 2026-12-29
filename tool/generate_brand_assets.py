@@ -19,6 +19,10 @@ BRAND_DIR = ROOT / "assets" / "brand"
 LOGO_DIR = ROOT / "assets" / "logo"
 
 # Brand Palette (CUAN FLOW — Connected Finance)
+ROSE_PINK = "#E11D62"
+DEEP_ROSE = "#BE185D"
+BRIGHT_ROSE = "#F472B6"
+SOFT_PINK = "#F9A8D4"
 EMERALD = "#059669"
 DEEP_EMERALD = "#047857"
 MINT = "#6EE7B7"
@@ -348,8 +352,8 @@ def main() -> None:
         variant="color",
     )
 
-    # Seamless Connected Motion seed dot for Native Splash (hands off cleanly into
-    # t=0ms of Flutter Connected Motion without double-splash logo flicker)
+    # Seamless Connected Motion seed dot for Light Native Splash (Rose Pink
+    # matching Rose Pink Light theme so handoff into Flutter has zero color jump)
     seed_hi = 1152 * 2
     seed_img = Image.new("RGBA", (seed_hi, seed_hi), (0, 0, 0, 0))
     seed_draw = ImageDraw.Draw(seed_img, "RGBA")
@@ -358,17 +362,35 @@ def main() -> None:
     r_dot = seed_hi * 0.042
     seed_draw.ellipse(
         (sc - r_halo, sc - r_halo, sc + r_halo, sc + r_halo),
-        fill=hex_to_rgba(MINT, 64),
+        fill=hex_to_rgba(SOFT_PINK, 78),
     )
     seed_draw.ellipse(
         (sc - r_dot, sc - r_dot, sc + r_dot, sc + r_dot),
-        fill=hex_to_rgba(EMERALD, 255),
+        fill=hex_to_rgba(ROSE_PINK, 255),
     )
     seed_img.resize((1152, 1152), Image.Resampling.LANCZOS).save(
         BRAND_DIR / "cuan_flow_splash_seed.png", format="PNG", optimize=True
     )
     seed_img.resize((512, 512), Image.Resampling.LANCZOS).save(
         BRAND_DIR / "cuan_flow_splash_seed_512.png", format="PNG", optimize=True
+    )
+
+    # Dark-mode seed dot (Bright Mint orb matching #111315 dark splash canvas)
+    dark_seed_img = Image.new("RGBA", (seed_hi, seed_hi), (0, 0, 0, 0))
+    dark_seed_draw = ImageDraw.Draw(dark_seed_img, "RGBA")
+    dark_seed_draw.ellipse(
+        (sc - r_halo, sc - r_halo, sc + r_halo, sc + r_halo),
+        fill=hex_to_rgba(MINT, 78),
+    )
+    dark_seed_draw.ellipse(
+        (sc - r_dot, sc - r_dot, sc + r_dot, sc + r_dot),
+        fill=hex_to_rgba(MINT, 255),
+    )
+    dark_seed_img.resize((1152, 1152), Image.Resampling.LANCZOS).save(
+        BRAND_DIR / "cuan_flow_splash_seed_dark.png", format="PNG", optimize=True
+    )
+    dark_seed_img.resize((512, 512), Image.Resampling.LANCZOS).save(
+        BRAND_DIR / "cuan_flow_splash_seed_dark_512.png", format="PNG", optimize=True
     )
 
     # Native Splash centered mark (512x512 transparent for Android pre-12 & iOS)

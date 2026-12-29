@@ -1,6 +1,8 @@
 // ignore_for_file: deprecated_member_use
 
+import 'package:cuan_track/core/theme/app_colors.dart';
 import 'package:cuan_track/core/utils/app_sizes.dart';
+import 'package:cuan_track/core/widgets/cuan_flow_logo.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -11,6 +13,9 @@ class AppHelpers {
     String message, {
     bool isError = false,
   }) {
+    final borderColor = isError
+        ? AppColors.negative.withValues(alpha: 0.45)
+        : AppColors.hairlineStrong;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -25,17 +30,25 @@ class AppHelpers {
               vertical: AppSizes.paddingV12,
             ),
             decoration: BoxDecoration(
-              color: const Color(0xFFEFEFEF).withValues(alpha: 0.5),
+              color: AppColors.surfaceCard,
               borderRadius: BorderRadius.circular(54),
+              border: Border.all(color: borderColor, width: 1),
+              boxShadow: AppColors.cardShadow,
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Image.asset(
-                  'assets/logo/logo_app.png',
-                  height: AppSizes.paddingV24,
-                  width: AppSizes.padding24,
-                ),
+                if (isError)
+                  Icon(
+                    Icons.error_outline_rounded,
+                    color: AppColors.negative,
+                    size: 20,
+                  )
+                else
+                  const CuanFlowLogo(
+                    size: 20,
+                    variant: CuanFlowLogoVariant.auto,
+                  ),
                 SizedBox(width: AppSizes.padding12),
                 Flexible(
                   child: Text(
@@ -44,8 +57,11 @@ class AppHelpers {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: Color(0xFF666666),
+                      color: isError
+                          ? AppColors.negative
+                          : AppColors.textPrimary,
                       fontSize: AppSizes.font14,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),

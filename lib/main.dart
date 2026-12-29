@@ -30,6 +30,8 @@ import 'core/services/notification_service.dart';
 import 'core/services/ai_tone_service.dart';
 import 'core/services/audio_service.dart';
 import 'core/services/ad_service.dart';
+import 'core/services/share_receipt_service.dart';
+import 'features/smart_capture/domain/services/temp_file_cleaner.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
@@ -57,6 +59,8 @@ void main() async {
   await di.init();
   await di.sl<AdService>().init();
   await AIToneService.instance.load();
+  await ShareReceiptService.instance.bootstrap();
+  TempFileCleaner.sweepStaleFiles();
   final initialThemeMode = await ThemeCubit.loadSavedThemeMode();
   runApp(MyApp(initialThemeMode: initialThemeMode));
 }

@@ -1,7 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:math' as math;
-import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -42,6 +41,8 @@ import '../../../savings/domain/entities/savings_goal_entity.dart';
 import '../../../savings/presentation/bloc/savings_bloc.dart';
 import '../../../savings/presentation/bloc/savings_event.dart';
 import '../../../savings/presentation/bloc/savings_state.dart';
+import '../../../smart_capture/domain/services/temp_file_cleaner.dart';
+import '../../../smart_capture/presentation/pages/receipt_camera_screen.dart';
 import '../../../savings/presentation/pages/savings_screen.dart';
 import '../../../transaction/presentation/pages/add_transaction_screen.dart';
 import '../../../transaction/presentation/pages/transaction_detail_screen.dart';
@@ -128,13 +129,13 @@ class _HomeScreenContentState extends State<_HomeScreenContent> {
   }
 
   Future<void> _openReceiptScanner() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      allowMultiple: false,
-    );
-    final path = result?.files.single.path;
-    if (path != null && mounted) {
-      await ReceiptAnalysisSheet.show(context, path);
+    final path = await ReceiptCameraScreen.open(context);
+    if (path != null && path.isNotEmpty && mounted) {
+      try {
+        await ReceiptAnalysisSheet.show(context, path);
+      } finally {
+        await TempFileCleaner.deleteIfManaged(path);
+      }
     }
   }
 

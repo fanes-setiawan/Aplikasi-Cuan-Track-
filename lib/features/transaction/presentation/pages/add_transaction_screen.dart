@@ -7,7 +7,6 @@ import 'package:cuan_track/features/payment_method/presentation/bloc/payment_met
 import 'package:cuan_track/features/payment_method/presentation/bloc/payment_method_event.dart';
 import 'package:cuan_track/features/payment_method/presentation/bloc/payment_method_state.dart';
 import 'package:cuan_track/features/profile/presentation/pages/add_category_sheet.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -30,6 +29,8 @@ import '../../../home/presentation/bloc/home_event.dart';
 import '../bloc/add_transaction_bloc.dart';
 import '../bloc/add_transaction_event.dart';
 import '../bloc/add_transaction_state.dart';
+import '../../../smart_capture/domain/services/temp_file_cleaner.dart';
+import '../../../smart_capture/presentation/pages/receipt_camera_screen.dart';
 import '../widgets/receipt_analysis_sheet.dart';
 
 class AddTransactionScreen extends StatefulWidget {
@@ -191,7 +192,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
               if (_isIncome) {
                 AudioService().playIncome();
               } else {
-                AudioService().playSuccess();
+                AudioService().playExpense();
               }
               final user = FirebaseAuth.instance.currentUser;
               if (user != null) {
@@ -907,13 +908,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   }
 
   Future<void> _pickReceiptImage() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      allowMultiple: false,
-    );
-    final path = result?.files.single.path;
+    final path = await ReceiptCameraScreen.open(context);
     if (path != null && path.isNotEmpty && mounted) {
-      await ReceiptAnalysisSheet.show(context, path);
+      try {
+        await ReceiptAnalysisSheet.show(context, path);
+      } finally {
+        await TempFileCleaner.deleteIfManaged(path);
+      }
     }
   }
 

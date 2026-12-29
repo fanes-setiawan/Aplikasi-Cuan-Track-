@@ -16,6 +16,7 @@ import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_styles.dart';
 import '../../../../core/widgets/app_canvas_background.dart';
 import '../../../../core/widgets/assistant_avatar.dart';
+import '../../../../core/widgets/cuan_flow_logo.dart';
 import '../../../../core/widgets/custom_button.dart';
 import '../../../../core/widgets/fintech_components.dart';
 import '../../../ai_chat/presentation/bloc/ai_chat_bloc.dart';
@@ -327,12 +328,19 @@ class ProfileScreen extends StatelessWidget {
                             AppDimens.radiusPill,
                           ),
                         ),
-                        child: Text(
-                          'VERSI $appVersion',
-                          style: AppStyles.metaMono.copyWith(
-                            color: AppColors.textMuted,
-                            letterSpacing: 1.0,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const CuanFlowLogo(size: 16),
+                            const SizedBox(width: 6),
+                            Text(
+                              'VERSI $appVersion',
+                              style: AppStyles.metaMono.copyWith(
+                                color: AppColors.textMuted,
+                                letterSpacing: 1.0,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),

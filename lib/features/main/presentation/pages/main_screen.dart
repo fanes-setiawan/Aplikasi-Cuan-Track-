@@ -28,6 +28,7 @@ import '../../../auth/presentation/bloc/auth_bloc.dart';
 import '../../../auth/presentation/bloc/auth_state.dart';
 import '../../../../core/utils/app_helpers.dart';
 import '../../../../core/services/share_receipt_service.dart';
+import '../../../smart_capture/domain/services/temp_file_cleaner.dart';
 import '../../../transaction/presentation/widgets/receipt_analysis_sheet.dart';
 
 class MainScreen extends StatefulWidget {
@@ -73,8 +74,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   Duration? _cooldownRemaining;
   Timer? _cooldownTimer;
   DateTime? _backgroundTime;
-  StreamSubscription<String>? _shareSubscription;
-  String? _pendingSharedImagePath;
+  StreamSubscription<SharedDocumentItem>? _shareSubscription;
+  bool _isShowingSharedImport = false;
 
   PinSecurityService get _pinSecurity =>
       widget.pinSecurityServiceOverride ?? PinSecurityService.instance;
@@ -93,37 +94,56 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }
 
   void _initShareReceiptListener() {
-    _shareSubscription = ShareReceiptService.instance.onSharedImagePath.listen((
-      path,
+    _shareSubscription = ShareReceiptService.instance.onSharedDocument.listen((
+      item,
     ) {
-      _handleIncomingSharedReceipt(path);
+      _handleIncomingSharedDocument(item);
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final initialPath = await ShareReceiptService.instance
-          .consumeInitialSharedImage();
-      if (initialPath != null && mounted) {
-        _handleIncomingSharedReceipt(initialPath);
+      await ShareReceiptService.instance.pullInitialNativeShares();
+      if (mounted) {
+        _drainSharedDocumentQueue();
       }
     });
   }
 
-  void _handleIncomingSharedReceipt(String path) {
+  void _handleIncomingSharedDocument(SharedDocumentItem item) {
     if (!mounted) return;
-    if (_isAppLocked) {
-      _pendingSharedImagePath = path;
+    if (_isAppLocked || _isShowingSharedImport) {
+      ShareReceiptService.instance.deferDocument(item);
       return;
     }
-    ReceiptAnalysisSheet.show(context, path);
+    _presentSharedDocument(item);
+  }
+
+  void _drainSharedDocumentQueue() {
+    if (!mounted || _isAppLocked || _isShowingSharedImport) return;
+    final next = ShareReceiptService.instance.takeNextPendingDocument();
+    if (next != null) {
+      _presentSharedDocument(next);
+    }
+  }
+
+  Future<void> _presentSharedDocument(SharedDocumentItem item) async {
+    if (!mounted) return;
+    _isShowingSharedImport = true;
+    try {
+      await ReceiptAnalysisSheet.show(context, item.path);
+    } finally {
+      await TempFileCleaner.deleteIfManaged(item.path);
+      _isShowingSharedImport = false;
+      if (mounted && !_isAppLocked) {
+        _drainSharedDocumentQueue();
+      }
+    }
   }
 
   void _flushPendingSharedReceipt() {
-    final path = _pendingSharedImagePath;
-    if (path != null && !_isAppLocked && mounted) {
-      _pendingSharedImagePath = null;
+    if (!_isAppLocked && mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          ReceiptAnalysisSheet.show(context, path);
+          _drainSharedDocumentQueue();
         }
       });
     }

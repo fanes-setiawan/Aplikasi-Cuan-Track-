@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:cuan_track/core/services/pin_security_service.dart';
+import 'package:cuan_track/core/utils/app_helpers.dart';
 import 'package:cuan_track/core/widgets/cuan_flow_logo.dart';
 import 'package:cuan_track/features/auth/domain/entities/user_entity.dart';
 import 'package:cuan_track/features/auth/domain/repositories/auth_repository.dart';
@@ -149,14 +150,19 @@ void main() {
             child: const SplashScreen(
               maintenanceModeOverride: false,
               skipVersionCheck: true,
+              isDarkOverride: false,
             ),
           ),
         );
 
-        // Mid-animation (~1000ms): still on SplashScreen with white canvas & CuanFlowLogo
+        // Mid-animation (~1000ms): still on SplashScreen with white canvas & Rose Pink CuanFlowLogo
         await tester.pump(const Duration(milliseconds: 1000));
         expect(find.byType(SplashScreen), findsOneWidget);
         expect(find.byKey(const Key('splash_cuan_flow_logo')), findsOneWidget);
+        final lightLogo = tester.widget<CuanFlowLogo>(
+          find.byKey(const Key('splash_cuan_flow_logo')),
+        );
+        expect(lightLogo.variant, CuanFlowLogoVariant.rosePink);
         final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
         expect(scaffold.backgroundColor, CuanFlowColors.white);
 
@@ -165,6 +171,54 @@ void main() {
         await tester.pump(const Duration(milliseconds: 500));
 
         expect(find.byType(LoginScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'SplashScreen adapts to Dark Mode (#111315 + darkSurface logo) and Snackbar renders theme-aware CuanFlowLogo',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({'hasSeenOnboarding': true});
+        final repo = _FakeAuthRepository(currentUser: null);
+
+        await tester.pumpWidget(
+          _wrapApp(
+            authRepo: repo,
+            checkAuthOnStart: true,
+            child: const SplashScreen(
+              maintenanceModeOverride: false,
+              skipVersionCheck: true,
+              isDarkOverride: true,
+            ),
+          ),
+        );
+
+        await tester.pump(const Duration(milliseconds: 1000));
+        final scaffold = tester.widget<Scaffold>(find.byType(Scaffold).first);
+        expect(scaffold.backgroundColor, CuanFlowColors.darkSplashBg);
+        final logo = tester.widget<CuanFlowLogo>(
+          find.byKey(const Key('splash_cuan_flow_logo')),
+        );
+        expect(logo.variant, CuanFlowLogoVariant.darkSurface);
+
+        // Verify AppHelpers.showSnackBar renders CuanFlowLogo (no old Image.asset)
+        await tester.pumpWidget(
+          _wrapApp(
+            child: Scaffold(
+              body: Builder(
+                builder: (context) => ElevatedButton(
+                  onPressed: () =>
+                      AppHelpers.showSnackBar(context, 'Berhasil disimpan'),
+                  child: const Text('Trigger'),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Trigger'));
+        await tester.pump();
+        expect(find.text('Berhasil disimpan'), findsOneWidget);
+        expect(find.byType(CuanFlowLogo), findsOneWidget);
+        expect(find.byType(Image), findsNothing);
       },
     );
 
@@ -254,6 +308,71 @@ void main() {
     );
 
     testWidgets(
+      'OnboardingScreen renders 3 CUAN FLOW slides cleanly, respects reduced motion, and persists hasSeenOnboarding',
+      (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final repo = _FakeAuthRepository(currentUser: null);
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 780),
+              textScaler: TextScaler.linear(1.15),
+              disableAnimations: true,
+            ),
+            child: _wrapApp(authRepo: repo, child: const OnboardingScreen()),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        // Slide 1 — Smart Capture
+        expect(find.text('Smart Capture'), findsOneWidget);
+        expect(
+          find.text('Semua transaksi, cukup satu aplikasi'),
+          findsOneWidget,
+        );
+        expect(find.text('Bot Anggaran Cerdas'), findsNothing);
+        expect(find.text('Lewati'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Advance to Slide 2 — Smart Import
+        await tester.tap(find.text('Lanjut'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Smart Import'), findsOneWidget);
+        expect(
+          find.text('Teruskan bukti transfer dengan mudah'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+
+        // Advance to Slide 3 — Personal Finance
+        await tester.tap(find.text('Lanjut'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Personal Finance'), findsOneWidget);
+        expect(
+          find.text('Keuangan lebih terarah bersama asistenmu'),
+          findsOneWidget,
+        );
+        expect(find.text('Asisten Keuangan'), findsOneWidget);
+        expect(find.text('Mulai'), findsOneWidget);
+        expect(find.text('Lewati'), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        // Tap Mulai -> persists hasSeenOnboarding and opens LoginScreen
+        await tester.tap(find.text('Mulai'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getBool('hasSeenOnboarding'), isTrue);
+        expect(find.byType(LoginScreen), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'OnboardingScreen persists hasSeenOnboarding on Lewati and opens LoginScreen',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
@@ -265,12 +384,11 @@ void main() {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 200));
 
-        expect(find.text('Catat setiap transaksi'), findsOneWidget);
         expect(find.text('Lewati'), findsOneWidget);
 
         await tester.tap(find.text('Lewati'));
         await tester.pump();
-        await tester.pump(const Duration(seconds: 2));
+        await tester.pump(const Duration(milliseconds: 500));
 
         final prefs = await SharedPreferences.getInstance();
         expect(prefs.getBool('hasSeenOnboarding'), isTrue);

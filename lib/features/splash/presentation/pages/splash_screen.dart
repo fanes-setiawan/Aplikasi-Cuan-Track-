@@ -1,4 +1,5 @@
 import 'package:cuan_track/core/presentation/pages/maintenance_screen.dart';
+import 'package:cuan_track/core/services/audio_service.dart';
 import 'package:cuan_track/core/services/remote_config_service.dart';
 import 'package:cuan_track/features/main/presentation/pages/main_screen.dart';
 import 'package:cuan_track/injection_container.dart';
@@ -8,7 +9,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:new_version_plus/new_version_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../../core/bloc/theme_cubit.dart';
 import '../../../../core/constants/app_dimens.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_styles.dart';
 import '../../../../core/widgets/cuan_flow_logo.dart';
@@ -22,6 +25,7 @@ class SplashScreen extends StatefulWidget {
   final bool skipVersionCheck;
   final Widget? authenticatedDestinationOverride;
   final Duration? animationDurationOverride;
+  final bool? isDarkOverride;
 
   const SplashScreen({
     super.key,
@@ -29,6 +33,7 @@ class SplashScreen extends StatefulWidget {
     this.skipVersionCheck = false,
     this.authenticatedDestinationOverride,
     this.animationDurationOverride,
+    this.isDarkOverride,
   });
 
   @override
@@ -138,15 +143,30 @@ class _SplashScreenState extends State<SplashScreen>
     if (!context.mounted) return;
 
     Widget nextScreen;
+    final bool isSuccessfulStartup;
     if (authState is Authenticated) {
       nextScreen =
           widget.authenticatedDestinationOverride ?? const MainScreen();
-    } else if (authState is Unauthenticated || authState is AuthError) {
+      isSuccessfulStartup = true;
+    } else if (authState is Unauthenticated) {
       nextScreen = hasSeenOnboarding
           ? const LoginScreen()
           : const OnboardingScreen();
+      isSuccessfulStartup = true;
+    } else if (authState is AuthError) {
+      nextScreen = hasSeenOnboarding
+          ? const LoginScreen()
+          : const OnboardingScreen();
+      isSuccessfulStartup = false;
     } else {
       return;
+    }
+
+    // Play the signature "Ting-Tung!" chime strictly once on successful startup
+    // right as Splash transitions onward. Hosted in singleton AudioService so
+    // SplashScreen disposal never cuts off the chime.
+    if (isSuccessfulStartup) {
+      AudioService().playSplashSuccess();
     }
 
     Navigator.pushReplacement(context, AppMotion.route(nextScreen));
@@ -164,20 +184,50 @@ class _SplashScreenState extends State<SplashScreen>
     }
   }
 
+  bool _resolveIsDark(BuildContext context) {
+    if (widget.isDarkOverride != null) return widget.isDarkOverride!;
+    final cubit = ThemeCubit.maybeOf(context);
+    if (cubit != null) {
+      return cubit.state == AppThemeMode.darkEmerald;
+    }
+    return AppColors.isDark;
+  }
+
   @override
   Widget build(BuildContext context) {
-    // Always crisp white (#FFFFFF) with Emerald accents to seamlessly hand off
-    // from Android 12+ and iOS native splash screens with zero flicker.
+    final isDark = _resolveIsDark(context);
+    final backgroundColor = isDark
+        ? CuanFlowColors.darkSplashBg
+        : CuanFlowColors.white;
+    final logoVariant = isDark
+        ? CuanFlowLogoVariant.darkSurface
+        : CuanFlowLogoVariant.rosePink;
+    final wordmarkPrimary = isDark
+        ? CuanFlowColors.white
+        : CuanFlowColors.darkInk;
+    final wordmarkAccent = isDark
+        ? CuanFlowColors.mint
+        : CuanFlowColors.rosePink;
+    final subtitleColor = isDark
+        ? const Color(0xFF9CA3AF)
+        : const Color(0xFF64748B);
+
+    final overlayStyle =
+        (isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark)
+            .copyWith(
+              statusBarColor: Colors.transparent,
+              systemNavigationBarColor: backgroundColor,
+              systemNavigationBarIconBrightness: isDark
+                  ? Brightness.light
+                  : Brightness.dark,
+            );
+
     return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark.copyWith(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: CuanFlowColors.white,
-        systemNavigationBarIconBrightness: Brightness.dark,
-      ),
+      value: overlayStyle,
       child: BlocListener<AuthBloc, AuthState>(
         listener: (context, _) => _checkAndNavigate(context),
         child: Scaffold(
-          backgroundColor: CuanFlowColors.white,
+          backgroundColor: backgroundColor,
           body: SafeArea(
             child: Center(
               child: Padding(
@@ -202,6 +252,7 @@ class _SplashScreenState extends State<SplashScreen>
                         CuanFlowLogo(
                           key: const Key('splash_cuan_flow_logo'),
                           size: 108,
+                          variant: logoVariant,
                           progress: t,
                         ),
                         const SizedBox(height: AppDimens.lg),
@@ -219,18 +270,16 @@ class _SplashScreenState extends State<SplashScreen>
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: 3.2,
                                     ),
-                                    children: const [
+                                    children: [
                                       TextSpan(
                                         text: 'CUAN ',
                                         style: TextStyle(
-                                          color: CuanFlowColors.darkInk,
+                                          color: wordmarkPrimary,
                                         ),
                                       ),
                                       TextSpan(
                                         text: 'TRACK',
-                                        style: TextStyle(
-                                          color: CuanFlowColors.emerald,
-                                        ),
+                                        style: TextStyle(color: wordmarkAccent),
                                       ),
                                     ],
                                   ),
@@ -239,7 +288,7 @@ class _SplashScreenState extends State<SplashScreen>
                                 Text(
                                   'Connected Finance',
                                   style: AppStyles.caption.copyWith(
-                                    color: const Color(0xFF64748B),
+                                    color: subtitleColor,
                                     fontWeight: FontWeight.w500,
                                     letterSpacing: 0.8,
                                   ),

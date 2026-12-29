@@ -85,7 +85,7 @@ class ReceiptAnalyzerService {
     }
 
     final Uint8List bytes = await file.readAsBytes();
-    final mimeType = _detectMimeType(imagePath);
+    final mimeType = detectMimeType(imagePath);
 
     final ai = FirebaseAI.googleAI();
     final model = ai.generativeModel(
@@ -189,8 +189,9 @@ ATURAN ANALISIS:
     throw Exception('Format respons AI tidak valid');
   }
 
-  String _detectMimeType(String path) {
+  static String detectMimeType(String path) {
     final lower = path.toLowerCase();
+    if (lower.endsWith('.pdf')) return 'application/pdf';
     if (lower.endsWith('.png')) return 'image/png';
     if (lower.endsWith('.webp')) return 'image/webp';
     return 'image/jpeg';
