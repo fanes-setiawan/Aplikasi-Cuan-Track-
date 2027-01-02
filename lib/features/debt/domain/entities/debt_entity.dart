@@ -17,8 +17,64 @@ class DebtEntity {
   final List<int> paidInstallmentMonths;
   final double monthlyPayment;
 
-  int get paidMonths => paidInstallmentMonths.length;
+  bool get hasInstallmentSchedule =>
+      isInstallment && totalMonths > 0 && monthlyPayment > 0;
+
+  /// Valid, deduplicated 0-based installment month indices sorted ascending.
+  List<int> get normalizedPaidInstallmentMonths {
+    final seen = <int>{};
+    for (final idx in paidInstallmentMonths) {
+      if (idx < 0) continue;
+      if (totalMonths > 0 && idx >= totalMonths) continue;
+      seen.add(idx);
+    }
+    final sorted = seen.toList()..sort();
+    return sorted;
+  }
+
+  int get paidMonths => normalizedPaidInstallmentMonths.length;
   DateTime get effectiveStartDate => startDate ?? dueDate;
+
+  /// Total obligation: `totalMonths * monthlyPayment` for installment schedules,
+  /// otherwise raw `amount`.
+  double get effectiveTotalAmount =>
+      hasInstallmentSchedule ? totalMonths * monthlyPayment : amount;
+
+  /// Synchronized paid amount: derived from `paidMonths * monthlyPayment` for
+  /// installment schedules (preventing drift from legacy bugs), falling back to
+  /// raw `paidAmount` for non-installment or legacy unscheduled records.
+  double get effectivePaidAmount {
+    final total = effectiveTotalAmount;
+    if (hasInstallmentSchedule) {
+      final paidCount = paidMonths;
+      if (paidCount > 0 || paidAmount <= 0) {
+        return (paidCount * monthlyPayment).clamp(0.0, total);
+      }
+    }
+    if (total <= 0) return paidAmount < 0 ? 0.0 : paidAmount;
+    return paidAmount.clamp(0.0, total);
+  }
+
+  double get remainingAmount =>
+      (effectiveTotalAmount - effectivePaidAmount).clamp(0.0, double.infinity);
+
+  double get progressRatio {
+    if (isInstallment && totalMonths > 0) {
+      return (paidMonths / totalMonths).clamp(0.0, 1.0);
+    }
+    final total = effectiveTotalAmount;
+    if (total <= 0) return 0.0;
+    return (effectivePaidAmount / total).clamp(0.0, 1.0);
+  }
+
+  bool get effectiveIsPaid {
+    if (hasInstallmentSchedule) {
+      return paidMonths >= totalMonths;
+    }
+    return isPaid ||
+        (effectiveTotalAmount > 0 &&
+            effectivePaidAmount >= effectiveTotalAmount);
+  }
 
   DebtEntity({
     required this.id,
@@ -49,8 +105,10 @@ class DebtEntity {
       type: map['type'] ?? 'hutang',
       amount: enc.decryptDouble(map['amount']),
       paidAmount: enc.decryptDouble(map['paidAmount']),
-      dueDate: (map['dueDate'] as Timestamp).toDate(),
-      startDate: map['startDate'] != null
+      dueDate: map['dueDate'] is Timestamp
+          ? (map['dueDate'] as Timestamp).toDate()
+          : DateTime.now(),
+      startDate: map['startDate'] is Timestamp
           ? (map['startDate'] as Timestamp).toDate()
           : null,
       isPaid: map['isPaid'] ?? false,

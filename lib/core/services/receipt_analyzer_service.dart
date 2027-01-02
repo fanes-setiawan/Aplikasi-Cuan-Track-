@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:firebase_ai/firebase_ai.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
 import 'remote_config_service.dart';
 import '../../injection_container.dart';
 
@@ -68,10 +70,88 @@ class ReceiptAnalysisResult {
 /// Uses Firebase AI (Gemini multimodal) to analyze shared/uploaded bank,
 /// e-wallet, QRIS, or retail receipt images into structured transaction data.
 class ReceiptAnalyzerService {
-  final RemoteConfigService _remoteConfig;
+  static const Duration defaultCooldown = Duration(seconds: 4);
+  static const int maxPdfBytes = 6 * 1024 * 1024; // 6 MB
+  static const int maxRawImageBytes = 12 * 1024 * 1024; // 12 MB
+  static const int compressThresholdBytes = 1200 * 1024; // 1.2 MB
+  static const int maxImageDimension = 1600;
 
-  ReceiptAnalyzerService({RemoteConfigService? remoteConfig})
-    : _remoteConfig = remoteConfig ?? sl<RemoteConfigService>();
+  static DateTime? _lastRequestAt;
+
+  final RemoteConfigService _remoteConfig;
+  final bool Function()? _isAuthenticatedOverride;
+  final DateTime Function() _nowProvider;
+  final Duration _cooldown;
+
+  ReceiptAnalyzerService({
+    RemoteConfigService? remoteConfig,
+    bool Function()? isAuthenticatedOverride,
+    DateTime Function()? nowProvider,
+    Duration cooldown = defaultCooldown,
+  }) : _remoteConfig = remoteConfig ?? sl<RemoteConfigService>(),
+       _isAuthenticatedOverride = isAuthenticatedOverride,
+       _nowProvider = nowProvider ?? DateTime.now,
+       _cooldown = cooldown;
+
+  @visibleForTesting
+  static void resetCooldownForTest() {
+    _lastRequestAt = null;
+  }
+
+  bool _isUserAuthenticated() {
+    if (_isAuthenticatedOverride != null) {
+      return _isAuthenticatedOverride();
+    }
+    return FirebaseAuth.instance.currentUser != null;
+  }
+
+  /// Prepares receipt bytes for Gemini with size/compression safeguards to
+  /// prevent oversized uploads and keep AI token/bandwidth costs controlled.
+  @visibleForTesting
+  static Future<({Uint8List bytes, String mimeType})> preparePayload(
+    File file,
+    String imagePath,
+  ) async {
+    final mimeType = detectMimeType(imagePath);
+    final fileSize = await file.length();
+
+    if (mimeType == 'application/pdf') {
+      if (fileSize > maxPdfBytes) {
+        throw Exception(
+          'Ukuran file PDF terlalu besar (maksimal 6 MB). Kompres file lalu coba lagi.',
+        );
+      }
+      return (bytes: await file.readAsBytes(), mimeType: mimeType);
+    }
+
+    if (fileSize > maxRawImageBytes) {
+      throw Exception(
+        'Ukuran gambar struk terlalu besar (maksimal 12 MB). Gunakan gambar yang lebih kecil.',
+      );
+    }
+
+    final rawBytes = await file.readAsBytes();
+    if (rawBytes.length <= compressThresholdBytes) {
+      return (bytes: rawBytes, mimeType: mimeType);
+    }
+
+    final decoded = img.decodeImage(rawBytes);
+    if (decoded == null) {
+      return (bytes: rawBytes, mimeType: mimeType);
+    }
+
+    img.Image processed = decoded;
+    if (decoded.width > maxImageDimension ||
+        decoded.height > maxImageDimension) {
+      processed = decoded.width >= decoded.height
+          ? img.copyResize(decoded, width: maxImageDimension)
+          : img.copyResize(decoded, height: maxImageDimension);
+    }
+    final compressed = Uint8List.fromList(
+      img.encodeJpg(processed, quality: 82),
+    );
+    return (bytes: compressed, mimeType: 'image/jpeg');
+  }
 
   Future<ReceiptAnalysisResult> analyzeReceiptImage({
     required String imagePath,
@@ -79,13 +159,35 @@ class ReceiptAnalyzerService {
     List<String> availableExpenseCategories = const [],
     List<String> availablePaymentMethods = const [],
   }) async {
+    if (!_remoteConfig.enableReceiptScanner) {
+      throw Exception(
+        'Fitur Scan Struk AI sedang dinonaktifkan sementara. Silakan catat transaksi secara manual.',
+      );
+    }
+
+    if (!_isUserAuthenticated()) {
+      throw Exception(
+        'Silakan masuk ke akun terlebih dahulu untuk memindai struk.',
+      );
+    }
+
+    final now = _nowProvider();
+    if (_lastRequestAt != null && now.difference(_lastRequestAt!) < _cooldown) {
+      throw Exception(
+        'Tunggu beberapa detik sebelum memindai struk berikutnya.',
+      );
+    }
+
     final file = File(imagePath);
     if (!await file.exists()) {
       throw Exception('File gambar struk tidak ditemukan');
     }
 
-    final Uint8List bytes = await file.readAsBytes();
-    final mimeType = detectMimeType(imagePath);
+    final prepared = await preparePayload(file, imagePath);
+    final Uint8List bytes = prepared.bytes;
+    final mimeType = prepared.mimeType;
+
+    _lastRequestAt = now;
 
     final ai = FirebaseAI.googleAI();
     final model = ai.generativeModel(
@@ -151,20 +253,60 @@ ATURAN ANALISIS:
       final parsedMap = _parseJsonObject(rawText);
       return ReceiptAnalysisResult.fromJson(parsedMap);
     } catch (e) {
-      debugPrint('ReceiptAnalyzerService error: $e');
-      final err = e.toString().toLowerCase();
-      if (err.contains('quota') || err.contains('429')) {
-        throw Exception(
-          'Batas permintaan AI sementara tercapai, coba beberapa detik lagi',
-        );
+      if (kDebugMode) {
+        debugPrint('ReceiptAnalyzerService failed: ${e.runtimeType}');
       }
-      if (err.contains('network') ||
-          err.contains('offline') ||
-          err.contains('host')) {
-        throw Exception('Koneksi internet diperlukan untuk membaca struk');
-      }
-      rethrow;
+      throw Exception(mapErrorMessage(e));
     }
+  }
+
+  /// Maps raw SDK/network exceptions into clear, non-sensitive Indonesian
+  /// messages that distinguish App Check, connectivity, quota, and AI errors.
+  static String mapErrorMessage(Object error) {
+    final raw = error.toString().replaceFirst('Exception: ', '').trim();
+    final err = raw.toLowerCase();
+
+    if (err.contains('app check') ||
+        err.contains('app-check') ||
+        err.contains('appcheck') ||
+        err.contains('attestation') ||
+        err.contains('play integrity')) {
+      return 'Verifikasi keamanan aplikasi (App Check) gagal. Pastikan aplikasi terpasang resmi lalu coba lagi.';
+    }
+
+    if (err.contains('quota') ||
+        err.contains('429') ||
+        err.contains('resource_exhausted') ||
+        err.contains('too many requests')) {
+      return 'Batas permintaan AI sementara tercapai, coba beberapa detik lagi.';
+    }
+
+    if (err.contains('network') ||
+        err.contains('offline') ||
+        err.contains('socketexception') ||
+        err.contains('failed host lookup') ||
+        err.contains('handshake') ||
+        err.contains('timeout') ||
+        err.contains('timed out') ||
+        err.contains('koneksi internet')) {
+      return 'Koneksi internet bermasalah. Pastikan jaringan lancar lalu coba lagi.';
+    }
+
+    const safeKnownMessages = <String>[
+      'File gambar struk tidak ditemukan',
+      'AI tidak mengembalikan hasil analisis',
+      'Format respons AI tidak valid',
+      'Fitur Scan Struk AI sedang dinonaktifkan sementara. Silakan catat transaksi secara manual.',
+      'Silakan masuk ke akun terlebih dahulu untuk memindai struk.',
+      'Tunggu beberapa detik sebelum memindai struk berikutnya.',
+      'Ukuran file PDF terlalu besar (maksimal 6 MB). Kompres file lalu coba lagi.',
+      'Ukuran gambar struk terlalu besar (maksimal 12 MB). Gunakan gambar yang lebih kecil.',
+    ];
+    for (final known in safeKnownMessages) {
+      if (raw == known) return known;
+    }
+
+    return 'Gagal menganalisis gambar struk saat ini. Pastikan gambar jelas lalu coba lagi atau catat manual.';
   }
 
   Map<String, dynamic> _parseJsonObject(String raw) {

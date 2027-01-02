@@ -69,8 +69,16 @@ class DebtBloc extends Bloc<DebtEvent, DebtState> {
       final currentState = state;
       if (currentState is DebtLoaded) {
         final debt = currentState.debts.firstWhere((d) => d.id == event.debtId);
-        final newTotal = debt.paidAmount + event.amount;
-        final justPaidOff = !debt.isPaid && newTotal >= debt.amount;
+        final calc = FirestoreDebtRepositoryImpl.computeAddPaymentUpdate(
+          currentPaidAmount: debt.effectivePaidAmount,
+          totalAmount: debt.effectiveTotalAmount,
+          isInstallment: debt.isInstallment,
+          totalMonths: debt.totalMonths,
+          monthlyAmount: debt.monthlyPayment,
+          currentPaidMonths: debt.normalizedPaidInstallmentMonths,
+          paymentAmount: event.amount,
+        );
+        final justPaidOff = !debt.effectiveIsPaid && calc.isPaid;
 
         await repository.addPaymentToDebt(
           event.userId,

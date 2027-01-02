@@ -57,10 +57,7 @@ class _DebtScreenState extends State<DebtScreen> {
     context.read<DebtBloc>().add(LoadDebts(_userId));
   }
 
-  double _safeRemaining(DebtEntity d) {
-    final rem = d.amount - d.paidAmount;
-    return rem > 0 ? rem : 0.0;
-  }
+  double _safeRemaining(DebtEntity d) => d.remainingAmount;
 
   void _showAddPaymentDialog(BuildContext context, DebtEntity debt) {
     final remaining = _safeRemaining(debt);
@@ -198,7 +195,7 @@ class _DebtScreenState extends State<DebtScreen> {
                   _showDebtDetails(context, debt);
                 },
               ),
-              if (!debt.isPaid && _safeRemaining(debt) > 0)
+              if (!debt.effectiveIsPaid && _safeRemaining(debt) > 0)
                 ListTile(
                   leading: Icon(
                     Icons.payments_outlined,
@@ -275,13 +272,19 @@ class _DebtScreenState extends State<DebtScreen> {
                     '${debt.paidMonths}/${debt.totalMonths} Bulan',
                   ),
                 ],
-                _detailRow('Total', AppHelpers.formatCurrencyIdr(debt.amount)),
+                _detailRow(
+                  'Total',
+                  AppHelpers.formatCurrencyIdr(debt.effectiveTotalAmount),
+                ),
                 _detailRow(
                   'Sudah Dibayar',
-                  AppHelpers.formatCurrencyIdr(debt.paidAmount),
+                  AppHelpers.formatCurrencyIdr(debt.effectivePaidAmount),
                 ),
                 _detailRow('Sisa', AppHelpers.formatCurrencyIdr(remaining)),
-                _detailRow('Status', debt.isPaid ? 'Lunas' : 'Belum Lunas'),
+                _detailRow(
+                  'Status',
+                  debt.effectiveIsPaid ? 'Lunas' : 'Belum Lunas',
+                ),
                 _detailRow(
                   'Jatuh Tempo',
                   DateFormat('dd MMM yyyy', 'id_ID').format(debt.dueDate),
@@ -432,11 +435,11 @@ class _DebtScreenState extends State<DebtScreen> {
 
                 final totalAmount = activeList.fold(
                   0.0,
-                  (sum, d) => sum + d.amount,
+                  (sum, d) => sum + d.effectiveTotalAmount,
                 );
                 final totalPaid = activeList.fold(
                   0.0,
-                  (sum, d) => sum + d.paidAmount,
+                  (sum, d) => sum + d.effectivePaidAmount,
                 );
                 final totalRemaining = activeList.fold(
                   0.0,
@@ -663,17 +666,16 @@ class _DebtScreenState extends State<DebtScreen> {
 
   Widget _buildDebtCard(DebtEntity debt) {
     final remaining = _safeRemaining(debt);
-    final double progress = debt.amount > 0
-        ? (debt.paidAmount / debt.amount).clamp(0.0, 1.0)
-        : 0.0;
+    final double progress = debt.progressRatio;
     final int pct = (progress * 100).round();
-    final isOverdue = !debt.isPaid && debt.dueDate.isBefore(DateTime.now());
+    final isPaidOff = debt.effectiveIsPaid;
+    final isOverdue = !isPaidOff && debt.dueDate.isBefore(DateTime.now());
     final isHutang = debt.type == 'hutang';
     final accent = isHutang ? AppColors.negative : AppColors.positive;
-    final statusColor = debt.isPaid
+    final statusColor = isPaidOff
         ? AppColors.positive
         : (isOverdue ? AppColors.negative : AppColors.warning);
-    final statusLabel = debt.isPaid
+    final statusLabel = isPaidOff
         ? 'Lunas'
         : (isOverdue ? 'Terlambat' : 'Aktif');
     final dateStr = DateFormat('dd MMM yyyy', 'id_ID').format(debt.dueDate);
@@ -765,7 +767,7 @@ class _DebtScreenState extends State<DebtScreen> {
                 Expanded(
                   child: FintechProgressBar(
                     progress: progress,
-                    color: debt.isPaid ? AppColors.positive : AppColors.primary,
+                    color: isPaidOff ? AppColors.positive : AppColors.primary,
                     height: 6,
                   ),
                 ),
@@ -773,47 +775,103 @@ class _DebtScreenState extends State<DebtScreen> {
                 Text(
                   '$pct%',
                   style: AppStyles.percentMono.copyWith(
-                    color: debt.isPaid ? AppColors.positive : AppColors.primary,
+                    color: isPaidOff ? AppColors.positive : AppColors.primary,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: AppDimens.s12),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Sisa',
+                        style: AppStyles.caption.copyWith(fontSize: 10.5),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          AppHelpers.formatCurrencyIdr(remaining),
+                          style: AppStyles.figureCompact.copyWith(
+                            color: remaining > 0 ? accent : AppColors.positive,
+                          ),
+                          maxLines: 1,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: AppDimens.s12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        debt.isInstallment
+                            ? 'Terbayar (${debt.paidMonths}/${debt.totalMonths} bln)'
+                            : 'Terbayar',
+                        style: AppStyles.caption.copyWith(fontSize: 10.5),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                      ),
+                      const SizedBox(height: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          AppHelpers.formatCurrencyIdr(
+                            debt.effectivePaidAmount,
+                          ),
+                          style: AppStyles.figureCompact.copyWith(
+                            fontSize: 13.5,
+                            color: AppColors.positive,
+                          ),
+                          maxLines: 1,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppDimens.sm),
+            Divider(height: 1, color: AppColors.hairline),
+            const SizedBox(height: AppDimens.sm),
+            Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Sisa',
-                      style: AppStyles.caption.copyWith(fontSize: 10.5),
-                    ),
-                    Text(
-                      AppHelpers.formatCurrencyIdr(remaining),
-                      style: AppStyles.figureCompact.copyWith(
-                        color: remaining > 0 ? accent : AppColors.positive,
-                      ),
-                    ),
-                  ],
+                Expanded(
+                  child: Text(
+                    debt.isInstallment ? 'Total Cicilan' : 'Total Tagihan',
+                    style: AppStyles.caption.copyWith(fontSize: 11),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      debt.isInstallment
-                          ? 'Cicilan (${debt.paidMonths}/${debt.totalMonths} bln)'
-                          : 'Terbayar / Total',
-                      style: AppStyles.caption.copyWith(fontSize: 10.5),
-                    ),
-                    Text(
-                      '${AppHelpers.formatCurrencyIdr(debt.paidAmount)} / ${AppHelpers.formatCurrencyIdr(debt.amount)}',
+                const SizedBox(width: AppDimens.sm),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      AppHelpers.formatCurrencyIdr(debt.effectiveTotalAmount),
                       style: AppStyles.metaMono.copyWith(
                         fontSize: 11.5,
                         color: AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
                       ),
+                      maxLines: 1,
                     ),
-                  ],
+                  ),
                 ),
               ],
             ),

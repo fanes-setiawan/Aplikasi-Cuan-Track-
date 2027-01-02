@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -298,7 +299,11 @@ class _ReceiptAnalysisSheetState extends State<ReceiptAnalysisSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final mediaQuery = MediaQuery.of(context);
+    final bottomInset = mediaQuery.viewInsets.bottom;
+    final bottomSafePadding = mediaQuery.viewPadding.bottom;
+    final bottomPadding =
+        math.max(bottomInset, bottomSafePadding) + AppDimens.lg;
     final bool isLowConfidence =
         _result != null &&
         (!_result!.isReceipt ||
@@ -343,7 +348,7 @@ class _ReceiptAnalysisSheetState extends State<ReceiptAnalysisSheet> {
             AppDimens.screenHorizontal,
             AppDimens.s12,
             AppDimens.screenHorizontal,
-            bottomInset + AppDimens.lg,
+            bottomPadding,
           ),
           child: SingleChildScrollView(
             child: Column(

@@ -137,19 +137,48 @@ class _AddDebtScreenState extends State<AddDebtScreen> {
       monthlyPayment = double.tryParse(numericMonthly) ?? 0.0;
     }
 
+    final existingPaidMonths =
+        widget.debt?.paidInstallmentMonths ?? const <int>[];
+    final normalizedPaidMonths = _isInstallment && totalMonths > 0
+        ? (existingPaidMonths
+              .where((i) => i >= 0 && i < totalMonths)
+              .toSet()
+              .toList()
+            ..sort())
+        : (List<int>.from(existingPaidMonths)..sort());
+
+    final double preservedPaidAmount;
+    final bool preservedIsPaid;
+    if (_isInstallment && totalMonths > 0 && monthlyPayment > 0) {
+      final effectiveTotal = totalMonths * monthlyPayment;
+      preservedPaidAmount = normalizedPaidMonths.isNotEmpty
+          ? (normalizedPaidMonths.length * monthlyPayment).clamp(
+              0.0,
+              effectiveTotal,
+            )
+          : (widget.debt?.paidAmount ?? 0).clamp(0.0, effectiveTotal);
+      preservedIsPaid = normalizedPaidMonths.length >= totalMonths;
+    } else {
+      preservedPaidAmount = (widget.debt?.paidAmount ?? 0).clamp(0.0, amount);
+      preservedIsPaid =
+          (widget.debt?.isPaid ?? false) ||
+          (amount > 0 && preservedPaidAmount >= amount);
+    }
+
     final debt = DebtEntity(
       id: widget.debt?.id ?? const Uuid().v4(),
       personName: _nameController.text.trim(),
       type: _selectedType,
       amount: amount,
-      paidAmount: widget.debt?.paidAmount ?? 0,
+      paidAmount: preservedPaidAmount,
       dueDate: _selectedDeadline!,
       startDate: _selectedStartDate,
+      isPaid: preservedIsPaid,
       description: _descriptionController.text.trim(),
       title: _titleController.text.trim(),
       isInstallment: _isInstallment,
       totalMonths: totalMonths,
-      paidInstallmentMonths: widget.debt?.paidInstallmentMonths ?? const [],
+      paidInstallmentMonths: normalizedPaidMonths,
       monthlyPayment: monthlyPayment,
     );
 

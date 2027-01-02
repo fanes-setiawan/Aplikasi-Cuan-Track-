@@ -166,6 +166,7 @@ void main() {
         'Bearer firebase_jwt_token_xyz',
       );
       expect(capturedBody?['model'], 'openai/gpt-oss-20b');
+      expect(capturedBody?['max_tokens'], 1600);
       expect((capturedBody?['messages'] as List).length, 2);
     });
 

@@ -84,10 +84,7 @@ class AudioService {
             usageType: AndroidUsageType.assistanceSonification,
             audioFocus: AndroidAudioFocus.none,
           ),
-          iOS: AudioContextIOS(
-            category: AVAudioSessionCategory.ambient,
-            options: const {AVAudioSessionOptions.mixWithOthers},
-          ),
+          iOS: AudioContextIOS(category: AVAudioSessionCategory.ambient),
         ),
       );
 

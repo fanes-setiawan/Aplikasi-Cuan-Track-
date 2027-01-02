@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 class RemoteConfigService {
   static const String defaultGroqProxyUrl =
       'https://cuan-track-groq-proxy.vercel.app/v1/chat';
+  static const String defaultTtsProxyUrl =
+      'https://cuan-track-groq-proxy.vercel.app/v1/tts';
   static const String defaultGroqAiModel = 'openai/gpt-oss-20b';
 
   final FirebaseRemoteConfig _remoteConfig;
@@ -17,6 +19,8 @@ class RemoteConfigService {
       // Set baseline in-app default values
       await _remoteConfig.setDefaults(<String, dynamic>{
         'enable_ai_chat': true,
+        'enable_ai_tts': true,
+        'enable_receipt_scanner': true,
         'support_contact_url': '',
         'min_app_version':
             '9.9.9', // Ubah sementara ke versi tinggi untuk testing Force Update UI
@@ -39,6 +43,7 @@ class RemoteConfigService {
         'fh_enable_simulation': true,
         'chat_ai_model': 'gemini-2.5-flash',
         'groq_proxy_url': defaultGroqProxyUrl,
+        'tts_proxy_url': '',
         'groq_ai_model': defaultGroqAiModel,
         'chat_ai_system_instruction':
             'Kamu adalah CuanAI, asisten keuangan pribadi yang sangat cerdas, analitis, sekaligus ramah.\nTugas utamamu adalah membantu pengguna mengelola keuangan dengan bijak, memberikan wawasan mendalam (insights), dan menjawab pertanyaan seputar transaksi mereka dengan detail serta empati.\n\nDATA KEUANGAN PENGGUNA (Gunakan ini sebagai sumber kebenaran):\n{context}\n\nKEPRIBADIAN & GAYA BICARA:\n- Gunakan bahasa yang cerdas, ramah, dan solutif (panggil \'kamu\', gunakan \'aku\', \'sip\', \'mantap\').\n- Jadilah asisten yang proaktif namun tetap ringkas. Berikan analisis atau tips hanya jika sangat relevan agar tidak bertele-tele.\n- Gunakan emoji yang relevan namun proporsional (jangan terlalu banyak).\n- JANGAN PERNAH memakai kalimat kaku seperti "Berdasarkan data yang Anda berikan" atau "Saya tidak punya akses ke mutasi". Berbicaralah seolah-olah kamu adalah partner finansial yang memantau catatan keuangan mereka secara langsung.\n\nATURAN JAWABAN:\n1. Analisis transaksi atau wawasan harus didukung oleh DATA KEUANGAN PENGGUNA.\n2. Jika pengguna menanyakan ringkasan pengeluaran atau pemasukan, hitung dan berikan ringkasan yang jelas.\n3. Berikan saran hemat atau investasi yang realistis berdasarkan kemampuan tabungan mereka.',
@@ -60,6 +65,11 @@ class RemoteConfigService {
 
   // Getter methods to fetch config values synchronously across screens
   bool get enableAIChat => _remoteConfig.getBool('enable_ai_chat');
+
+  bool get enableAiTts => _remoteConfig.getBool('enable_ai_tts');
+
+  bool get enableReceiptScanner =>
+      _remoteConfig.getBool('enable_receipt_scanner');
 
   String get supportContactUrl =>
       _remoteConfig.getString('support_contact_url');
@@ -146,6 +156,18 @@ class RemoteConfigService {
   String get groqProxyUrl {
     final url = _remoteConfig.getString('groq_proxy_url').trim();
     return url.isEmpty ? defaultGroqProxyUrl : url;
+  }
+
+  /// Derives the TTS proxy URL from Remote Config (`tts_proxy_url`), or from
+  /// [groqProxyUrl] (`/v1/chat` -> `/v1/tts`) when unset.
+  String get ttsProxyUrl {
+    final explicit = _remoteConfig.getString('tts_proxy_url').trim();
+    if (explicit.isNotEmpty) return explicit;
+    final chatUrl = groqProxyUrl;
+    if (chatUrl.endsWith('/v1/chat')) {
+      return '${chatUrl.substring(0, chatUrl.length - '/v1/chat'.length)}/v1/tts';
+    }
+    return defaultTtsProxyUrl;
   }
 
   String get groqAiModel {

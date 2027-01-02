@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
   <defs>
     <linearGradient id="upperGrad" x1="15%" y1="50%" x2="88%" y2="12%">
-      <stop offset="0%" stop-color="#047857" />
-      <stop offset="100%" stop-color="#059669" />
+      <stop offset="0%" stop-color="#BE185D" />
+      <stop offset="100%" stop-color="#E11D62" />
     </linearGradient>
     <linearGradient id="lowerGrad" x1="88%" y1="88%" x2="15%" y2="50%">
-      <stop offset="0%" stop-color="#059669" />
-      <stop offset="100%" stop-color="#047857" />
+      <stop offset="0%" stop-color="#E11D62" />
+      <stop offset="100%" stop-color="#BE185D" />
     </linearGradient>
     <linearGradient id="innerGrad" x1="25%" y1="75%" x2="82%" y2="20%">
-      <stop offset="0%" stop-color="#6EE7B7" />
-      <stop offset="100%" stop-color="#10B981" />
+      <stop offset="0%" stop-color="#F9A8D4" />
+      <stop offset="100%" stop-color="#F472B6" />
     </linearGradient>
     <linearGradient id="hubGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#059669" />
-      <stop offset="100%" stop-color="#047857" />
+      <stop offset="0%" stop-color="#E11D62" />
+      <stop offset="100%" stop-color="#BE185D" />
     </linearGradient>
   </defs>
   <path d="M 78.598 70.625 A 33.500 33.500 0 0 1 18.782 47.663" stroke="url(#lowerGrad)" stroke-width="10.8" stroke-linecap="round" />

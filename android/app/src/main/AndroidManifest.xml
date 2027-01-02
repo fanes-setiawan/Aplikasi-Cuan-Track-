@@ -71,7 +71,7 @@
             
         <meta-data
             android:name="com.google.android.geo.API_KEY"
-            android:value="AIzaSyCggPGW35XYhI8AR4OdQiMFW9K3COnMCGk" />
+            android:value="${gmapsApiKey}" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

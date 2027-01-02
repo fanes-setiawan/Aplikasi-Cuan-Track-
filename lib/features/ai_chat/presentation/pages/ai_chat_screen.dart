@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:async';
 import 'dart:convert';
 import 'package:cuan_track/features/category/presentation/bloc/category_bloc.dart';
 import 'package:cuan_track/features/category/presentation/bloc/category_event.dart';
@@ -21,6 +22,7 @@ import 'package:flutter_spinkit/flutter_spinkit.dart';
 import '../../../../core/constants/app_dimens.dart';
 import '../../../../core/services/ad_service.dart';
 import '../../../../core/services/ai_tone_service.dart';
+import '../../../../core/services/remote_config_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_motion.dart';
 import '../../../../core/theme/app_styles.dart';
@@ -30,6 +32,8 @@ import '../../../../core/widgets/assistant_avatar.dart';
 import '../../../../core/widgets/batik_pattern_background.dart';
 import '../../../../core/widgets/cuan_banner_ad_widget.dart';
 import '../../../../core/widgets/fintech_components.dart';
+import '../../../../injection_container.dart';
+import '../../data/services/assistant_tts_service.dart';
 import '../bloc/ai_chat_bloc.dart';
 import '../bloc/ai_chat_state.dart';
 
@@ -37,12 +41,16 @@ class AIChatScreen extends StatefulWidget {
   final bool autoLoad;
   final bool showBannerAd;
   final String? userIdOverride;
+  final AssistantTtsService? ttsServiceOverride;
+  final bool? enableTtsOverride;
 
   const AIChatScreen({
     super.key,
     this.autoLoad = true,
     this.showBannerAd = true,
     this.userIdOverride,
+    this.ttsServiceOverride,
+    this.enableTtsOverride,
   });
 
   @override
@@ -53,6 +61,8 @@ class _AIChatScreenState extends State<AIChatScreen> {
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _inputFocusNode = FocusNode();
+  late final AssistantTtsService _ttsService;
+  bool _ownsTtsService = false;
   double _lastKeyboardInset = 0;
 
   static const List<String> _welcomePrompts = [
@@ -62,9 +72,28 @@ class _AIChatScreenState extends State<AIChatScreen> {
     'Tips menabung dari data saya',
   ];
 
+  bool get _isTtsEnabled {
+    if (widget.enableTtsOverride != null) return widget.enableTtsOverride!;
+    if (widget.ttsServiceOverride != null) {
+      return widget.ttsServiceOverride!.isEnabled;
+    }
+    if (sl.isRegistered<RemoteConfigService>()) {
+      return sl<RemoteConfigService>().enableAiTts;
+    }
+    return true;
+  }
+
   @override
   void initState() {
     super.initState();
+    if (widget.ttsServiceOverride != null) {
+      _ttsService = widget.ttsServiceOverride!;
+    } else if (sl.isRegistered<AssistantTtsService>()) {
+      _ttsService = sl<AssistantTtsService>();
+    } else {
+      _ttsService = AssistantTtsService();
+      _ownsTtsService = true;
+    }
     _inputFocusNode.addListener(() {
       if (_inputFocusNode.hasFocus) {
         _scrollToBottom();
@@ -81,6 +110,11 @@ class _AIChatScreenState extends State<AIChatScreen> {
 
   @override
   void dispose() {
+    if (_ownsTtsService) {
+      unawaited(_ttsService.dispose());
+    } else {
+      unawaited(_ttsService.stop());
+    }
     _messageController.dispose();
     _scrollController.dispose();
     _inputFocusNode.dispose();
@@ -168,6 +202,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
                                 }
                                 return _buildMessageBubble(
                                   state.messages[index],
+                                  index,
                                 );
                               },
                             ),
@@ -263,6 +298,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
                 size: 20,
               ),
               onPressed: () {
+                unawaited(_ttsService.stop());
                 context.read<AIChatBloc>().add(ResetChatEvent());
               },
             );
@@ -395,9 +431,11 @@ class _AIChatScreenState extends State<AIChatScreen> {
     );
   }
 
-  Widget _buildMessageBubble(ChatMessage message) {
+  Widget _buildMessageBubble(ChatMessage message, int index) {
     final isUser = message.isUser;
     final maxBubbleWidth = MediaQuery.sizeOf(context).width * 0.78;
+    final messageId = '${index}_${message.timestamp.microsecondsSinceEpoch}';
+    final cleanReplyText = _getMessageText(message.text);
     return Padding(
       padding: const EdgeInsets.only(bottom: AppDimens.s12),
       child: Row(
@@ -436,7 +474,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     MarkdownBody(
-                      data: _getMessageText(message.text),
+                      data: cleanReplyText,
                       shrinkWrap: true,
                       softLineBreak: true,
                       styleSheet:
@@ -478,6 +516,15 @@ class _AIChatScreenState extends State<AIChatScreen> {
                       const SizedBox(height: AppDimens.s12),
                       _buildActionButton(message.text),
                     ],
+                    if (!isUser &&
+                        _isTtsEnabled &&
+                        cleanReplyText.trim().isNotEmpty) ...[
+                      const SizedBox(height: AppDimens.sm),
+                      _buildListenButton(
+                        messageId: messageId,
+                        text: cleanReplyText,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -490,6 +537,97 @@ class _AIChatScreenState extends State<AIChatScreen> {
         ],
       ),
     );
+  }
+
+  Widget _buildListenButton({required String messageId, required String text}) {
+    return ValueListenableBuilder<AssistantTtsState>(
+      valueListenable: _ttsService.stateNotifier,
+      builder: (context, ttsState, _) {
+        final isLoading = ttsState.isLoadingFor(messageId);
+        final isPlaying = ttsState.isPlayingFor(messageId);
+        final Color fgColor = isPlaying
+            ? AppColors.primary
+            : AppColors.textSecondary;
+        final Color bgColor = isPlaying
+            ? AppColors.primary.withValues(alpha: 0.12)
+            : AppColors.surfaceElevated;
+        final Color borderColor = isPlaying
+            ? AppColors.primary.withValues(alpha: 0.35)
+            : AppColors.hairline;
+
+        return Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () => _handleToggleSpeak(messageId: messageId, text: text),
+            borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: bgColor,
+                borderRadius: BorderRadius.circular(AppDimens.radiusPill),
+                border: Border.all(color: borderColor),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (isLoading)
+                    SizedBox(
+                      width: 13,
+                      height: 13,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 1.8,
+                        color: AppColors.primary,
+                      ),
+                    )
+                  else
+                    Icon(
+                      isPlaying
+                          ? Icons.stop_circle_rounded
+                          : Icons.volume_up_rounded,
+                      size: 15,
+                      color: fgColor,
+                    ),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      isLoading
+                          ? 'Memuat suara...'
+                          : (isPlaying ? 'Berhenti' : 'Dengarkan'),
+                      style: AppStyles.caption.copyWith(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: fgColor,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _handleToggleSpeak({
+    required String messageId,
+    required String text,
+  }) async {
+    try {
+      await _ttsService.toggleSpeak(messageId: messageId, rawText: text);
+    } on AssistantTtsException catch (e) {
+      if (!mounted) return;
+      AppHelpers.showSnackBar(context, e.message, isError: true);
+    } catch (_) {
+      if (!mounted) return;
+      AppHelpers.showSnackBar(
+        context,
+        'Gagal memutar suara Asisten saat ini.',
+        isError: true,
+      );
+    }
   }
 
   Widget _buildTypingIndicator() {

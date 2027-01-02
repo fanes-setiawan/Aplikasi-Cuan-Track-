@@ -79,7 +79,31 @@ def write_symbol_svg(path: Path, variant: str) -> None:
     lower_d = svg_arc_path(*CENTER, OUTER_R, *LOWER_ARC)
     inner_d = svg_arc_path(*CENTER, INNER_R, *INNER_ARC)
 
-    if variant == "color":
+    if variant == "rose":
+        defs = f"""  <defs>
+    <linearGradient id="upperGrad" x1="15%" y1="50%" x2="88%" y2="12%">
+      <stop offset="0%" stop-color="{DEEP_ROSE}" />
+      <stop offset="100%" stop-color="{ROSE_PINK}" />
+    </linearGradient>
+    <linearGradient id="lowerGrad" x1="88%" y1="88%" x2="15%" y2="50%">
+      <stop offset="0%" stop-color="{ROSE_PINK}" />
+      <stop offset="100%" stop-color="{DEEP_ROSE}" />
+    </linearGradient>
+    <linearGradient id="innerGrad" x1="25%" y1="75%" x2="82%" y2="20%">
+      <stop offset="0%" stop-color="{SOFT_PINK}" />
+      <stop offset="100%" stop-color="{BRIGHT_ROSE}" />
+    </linearGradient>
+    <linearGradient id="hubGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="{ROSE_PINK}" />
+      <stop offset="100%" stop-color="{DEEP_ROSE}" />
+    </linearGradient>
+  </defs>"""
+        upper_stroke = "url(#upperGrad)"
+        lower_stroke = "url(#lowerGrad)"
+        inner_stroke = "url(#innerGrad)"
+        hub_fill = "url(#hubGrad)"
+        inner_opacity = "1"
+    elif variant == "color":
         defs = f"""  <defs>
     <linearGradient id="upperGrad" x1="15%" y1="50%" x2="88%" y2="12%">
       <stop offset="0%" stop-color="{DEEP_EMERALD}" />
@@ -134,25 +158,29 @@ def write_wordmark_svg(path: Path, dark_mode: bool) -> None:
     lower_d = svg_arc_path(*CENTER, OUTER_R, *LOWER_ARC)
     inner_d = svg_arc_path(*CENTER, INNER_R, *INNER_ARC)
     cuan_color = WHITE if dark_mode else DARK_INK
-    track_color = MINT if dark_mode else EMERALD
+    track_color = MINT if dark_mode else ROSE_PINK
+    outer_deep = BRIGHT_EMERALD if dark_mode else DEEP_ROSE
+    outer_bright = EMERALD if dark_mode else ROSE_PINK
+    inner_start = MINT if dark_mode else SOFT_PINK
+    inner_end = BRIGHT_EMERALD if dark_mode else BRIGHT_ROSE
 
     svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 100" fill="none">
   <defs>
     <linearGradient id="upperGrad" x1="15%" y1="50%" x2="88%" y2="12%">
-      <stop offset="0%" stop-color="{DEEP_EMERALD}" />
-      <stop offset="100%" stop-color="{EMERALD}" />
+      <stop offset="0%" stop-color="{outer_deep}" />
+      <stop offset="100%" stop-color="{outer_bright}" />
     </linearGradient>
     <linearGradient id="lowerGrad" x1="88%" y1="88%" x2="15%" y2="50%">
-      <stop offset="0%" stop-color="{EMERALD}" />
-      <stop offset="100%" stop-color="{DEEP_EMERALD}" />
+      <stop offset="0%" stop-color="{outer_bright}" />
+      <stop offset="100%" stop-color="{outer_deep}" />
     </linearGradient>
     <linearGradient id="innerGrad" x1="25%" y1="75%" x2="82%" y2="20%">
-      <stop offset="0%" stop-color="{MINT}" />
-      <stop offset="100%" stop-color="{BRIGHT_EMERALD}" />
+      <stop offset="0%" stop-color="{inner_start}" />
+      <stop offset="100%" stop-color="{inner_end}" />
     </linearGradient>
     <linearGradient id="hubGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="{EMERALD}" />
-      <stop offset="100%" stop-color="{DEEP_EMERALD}" />
+      <stop offset="0%" stop-color="{outer_bright}" />
+      <stop offset="100%" stop-color="{outer_deep}" />
     </linearGradient>
   </defs>
   <g transform="translate(8, 10) scale(0.8)">
@@ -215,7 +243,12 @@ def render_symbol_png(
     cx = offset + CENTER[0] * u
     cy = offset + CENTER[1] * u
 
-    if variant == "color":
+    if variant == "rose":
+        lower_c0, lower_c1 = hex_to_rgba(ROSE_PINK), hex_to_rgba(DEEP_ROSE)
+        upper_c0, upper_c1 = hex_to_rgba(DEEP_ROSE), hex_to_rgba(ROSE_PINK)
+        inner_c0, inner_c1 = hex_to_rgba(SOFT_PINK), hex_to_rgba(BRIGHT_ROSE)
+        hub_c = hex_to_rgba(ROSE_PINK)
+    elif variant == "color":
         lower_c0, lower_c1 = hex_to_rgba(EMERALD), hex_to_rgba(DEEP_EMERALD)
         upper_c0, upper_c1 = hex_to_rgba(DEEP_EMERALD), hex_to_rgba(EMERALD)
         inner_c0, inner_c1 = hex_to_rgba(MINT), hex_to_rgba(BRIGHT_EMERALD)
@@ -282,15 +315,15 @@ def main() -> None:
     BRAND_DIR.mkdir(parents=True, exist_ok=True)
     LOGO_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Master SVGs
-    write_symbol_svg(BRAND_DIR / "cuan_flow_symbol_color.svg", "color")
+    # Master SVGs (Rose Pink matching default Light theme)
+    write_symbol_svg(BRAND_DIR / "cuan_flow_symbol_color.svg", "rose")
     write_symbol_svg(BRAND_DIR / "cuan_flow_symbol_white.svg", "white")
     write_symbol_svg(BRAND_DIR / "cuan_flow_symbol_dark.svg", "dark")
     write_wordmark_svg(BRAND_DIR / "cuan_flow_wordmark_light.svg", dark_mode=False)
     write_wordmark_svg(BRAND_DIR / "cuan_flow_wordmark_dark.svg", dark_mode=True)
 
     # Also keep legacy assets/logo/logo_app.svg synced to master
-    write_symbol_svg(LOGO_DIR / "logo_app.svg", "color")
+    write_symbol_svg(LOGO_DIR / "logo_app.svg", "rose")
 
     # Master Transparent High-Res PNGs
     render_symbol_png(
@@ -298,7 +331,7 @@ def main() -> None:
         size=1024,
         scale_ratio=0.92,
         background_hex=None,
-        variant="color",
+        variant="rose",
     )
     render_symbol_png(
         BRAND_DIR / "cuan_flow_symbol_white.png",
@@ -322,7 +355,7 @@ def main() -> None:
         size=1024,
         scale_ratio=0.86,
         background_hex=None,
-        variant="color",
+        variant="rose",
     )
 
     # Android 13+ Adaptive Monochrome Foreground
@@ -340,7 +373,7 @@ def main() -> None:
         size=1024,
         scale_ratio=0.76,
         background_hex=WHITE,
-        variant="color",
+        variant="rose",
     )
 
     # Android 12+ Native Splash icon (1152x1152 transparent with centered 52% mark)
@@ -349,7 +382,7 @@ def main() -> None:
         size=1152,
         scale_ratio=0.52,
         background_hex=None,
-        variant="color",
+        variant="rose",
     )
 
     # Seamless Connected Motion seed dot for Light Native Splash (Rose Pink
@@ -399,7 +432,7 @@ def main() -> None:
         size=512,
         scale_ratio=0.80,
         background_hex=None,
-        variant="color",
+        variant="rose",
     )
 
     # Sync legacy assets/logo/logo_app.png (used by snackbar & PDF report watermark)
@@ -408,7 +441,7 @@ def main() -> None:
         size=512,
         scale_ratio=0.90,
         background_hex=None,
-        variant="color",
+        variant="rose",
     )
 
     print("Generated all Cuan Flow brand SVG and PNG assets successfully.")

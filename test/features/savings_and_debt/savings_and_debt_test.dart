@@ -594,5 +594,226 @@ void main() {
         expect(debtRepo.toggledMonths.first['monthlyAmount'], 1000000);
       },
     );
+
+    test(
+      '36-month installment math avoids %12 wrap-around, paidAmount drift, and premature paid-off',
+      () {
+        // Bank BRI scenario: principal 30,000,000, 36 x 912,700 = 32,857,200,
+        // 12 paid months (0..11) with legacy drifted paidAmount (14,603,200) and duplicate index.
+        final briDebt = DebtEntity(
+          id: 'bri_36',
+          personName: 'Fanes Setiawan',
+          title: 'Bank BRI',
+          type: 'hutang',
+          amount: 30000000,
+          paidAmount: 14603200,
+          dueDate: DateTime(2026, 5, 10),
+          startDate: DateTime(2026, 2, 10),
+          isInstallment: true,
+          totalMonths: 36,
+          paidInstallmentMonths: const [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            11,
+          ],
+          monthlyPayment: 912700,
+        );
+
+        expect(briDebt.paidMonths, 12);
+        expect(briDebt.effectiveTotalAmount, 32857200);
+        expect(briDebt.effectivePaidAmount, 10952400);
+        expect(briDebt.remainingAmount, 21904800);
+        expect(briDebt.effectiveIsPaid, isFalse);
+
+        // Paying months 13..16 sequentially must mark indices 12, 13, 14, 15 (no % 12 wrap!).
+        var months = briDebt.normalizedPaidInstallmentMonths;
+        var paid = briDebt.effectivePaidAmount;
+        for (final expectedIndex in [12, 13, 14, 15]) {
+          final res = FirestoreDebtRepositoryImpl.computeAddPaymentUpdate(
+            currentPaidAmount: paid,
+            totalAmount: briDebt.amount,
+            isInstallment: true,
+            totalMonths: 36,
+            monthlyAmount: 912700,
+            currentPaidMonths: months,
+            paymentAmount: 912700,
+          );
+          expect(res.paidInstallmentMonths, contains(expectedIndex));
+          months = res.paidInstallmentMonths!;
+          paid = res.paidAmount;
+        }
+        expect(months.length, 16);
+        expect(paid, 16 * 912700);
+
+        // At month 33 (33 * 912,700 = 30,119,100 > raw principal 30,000,000),
+        // must NOT be marked paid off while 3 months remain.
+        final month33 =
+            FirestoreDebtRepositoryImpl.computeToggleInstallmentUpdate(
+              currentPaidAmount: 32 * 912700,
+              totalAmount: 30000000,
+              totalMonths: 36,
+              monthlyAmount: 912700,
+              currentPaidMonths: List.generate(32, (i) => i),
+              monthIndex: 32,
+              isPaid: true,
+            );
+        expect(month33.paidInstallmentMonths!.length, 33);
+        expect(month33.paidAmount, 33 * 912700);
+        expect(month33.isPaid, isFalse);
+
+        // Idempotent re-toggling an already paid month must NOT double-add paidAmount.
+        final duplicateToggle =
+            FirestoreDebtRepositoryImpl.computeToggleInstallmentUpdate(
+              currentPaidAmount: 14603200,
+              totalAmount: 30000000,
+              totalMonths: 36,
+              monthlyAmount: 912700,
+              currentPaidMonths: List.generate(12, (i) => i),
+              monthIndex: 5,
+              isPaid: true,
+            );
+        expect(duplicateToggle.paidInstallmentMonths!.length, 12);
+        expect(duplicateToggle.paidAmount, 12 * 912700);
+        expect(duplicateToggle.isPaid, isFalse);
+
+        // Month 36 marks loan fully paid off.
+        final month36 =
+            FirestoreDebtRepositoryImpl.computeToggleInstallmentUpdate(
+              currentPaidAmount: 35 * 912700,
+              totalAmount: 30000000,
+              totalMonths: 36,
+              monthlyAmount: 912700,
+              currentPaidMonths: List.generate(35, (i) => i),
+              monthIndex: 35,
+              isPaid: true,
+            );
+        expect(month36.paidInstallmentMonths!.length, 36);
+        expect(month36.paidAmount, 32857200);
+        expect(month36.isPaid, isTrue);
+      },
+    );
+
+    testWidgets(
+      'InstallmentDetailScreen displays accurate 36-month BRI totals without truncating monthly payment at 360dp @ 1.15x',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final briDebt = DebtEntity(
+          id: 'bri_36',
+          personName: 'Fanes Setiawan',
+          title: 'Bank BRI',
+          type: 'hutang',
+          amount: 30000000,
+          paidAmount: 14603200,
+          dueDate: DateTime(2026, 5, 10),
+          startDate: DateTime(2026, 2, 10),
+          isInstallment: true,
+          totalMonths: 36,
+          paidInstallmentMonths: List.generate(12, (i) => i),
+          monthlyPayment: 912700,
+        );
+        final debtRepo = _FakeDebtRepo(debts: [briDebt]);
+
+        await tester.pumpWidget(
+          ScreenUtilInit(
+            designSize: const Size(412, 917),
+            builder: (context, _) => BlocProvider(
+              create: (_) =>
+                  DebtBloc(repository: debtRepo)..add(const LoadDebts('u1')),
+              child: MaterialApp(
+                theme: ThemeData.light(),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: const TextScaler.linear(1.15)),
+                  child: child!,
+                ),
+                home: InstallmentDetailScreen(debt: briDebt, userId: 'u1'),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(find.text('Cicilan: Rp 912.700 / bln'), findsOneWidget);
+        expect(find.text('Rp 32.857.200'), findsOneWidget);
+        expect(find.text('Rp 10.952.400'), findsOneWidget);
+        expect(find.text('Rp 21.904.800'), findsOneWidget);
+        expect(
+          find.text('12 dari 36 bulan lunas · Fanes Setiawan'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'DebtScreen renders large tens-of-millions installment card cleanly without overflow at 360dp @ 1.15x',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 780);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final briDebt = DebtEntity(
+          id: 'bri_36',
+          personName: 'Fanes Setiawan',
+          title: 'Bank BRI',
+          type: 'hutang',
+          amount: 30000000,
+          paidAmount: 14603200,
+          dueDate: DateTime(2026, 5, 10),
+          startDate: DateTime(2026, 2, 10),
+          isInstallment: true,
+          totalMonths: 36,
+          paidInstallmentMonths: List.generate(12, (i) => i),
+          monthlyPayment: 912700,
+        );
+        final debtRepo = _FakeDebtRepo(debts: [briDebt]);
+
+        await tester.pumpWidget(
+          ScreenUtilInit(
+            designSize: const Size(412, 917),
+            builder: (context, _) => BlocProvider(
+              create: (_) =>
+                  DebtBloc(repository: debtRepo)..add(const LoadDebts('u1')),
+              child: MaterialApp(
+                theme: ThemeData.light(),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: const TextScaler.linear(1.15)),
+                  child: child!,
+                ),
+                home: const DebtScreen(autoLoad: false, userIdOverride: 'u1'),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        expect(find.text('Bank BRI'), findsOneWidget);
+        expect(find.text('Rp 21.904.800'), findsWidgets);
+        expect(find.text('Rp 10.952.400'), findsWidgets);
+        expect(find.text('Rp 32.857.200'), findsWidgets);
+        expect(find.text('Terbayar (12/36 bln)'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 }

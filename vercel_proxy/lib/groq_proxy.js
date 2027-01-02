@@ -368,10 +368,17 @@ export async function processChatRequest({
     ? Math.min(1.2, Math.max(0.0, rawTemp))
     : 0.5;
 
-  const rawMaxTokens = Number.parseInt(String(parsedBody.max_tokens ?? '800'), 10);
-  const maxTokens = Number.isFinite(rawMaxTokens)
-    ? Math.min(1024, Math.max(64, rawMaxTokens))
-    : 800;
+  const rawMaxTokens = Number.parseInt(String(parsedBody.max_tokens ?? '1600'), 10);
+  const clampedMaxTokens = Number.isFinite(rawMaxTokens)
+    ? Math.min(2048, Math.max(64, rawMaxTokens))
+    : 1600;
+  // Reasoning models (e.g. openai/gpt-oss-20b) consume completion tokens for
+  // internal chain-of-thought before emitting the visible reply, so ensure a
+  // generous floor to prevent mid-sentence truncation.
+  const isReasoningModel = model.startsWith('openai/gpt-oss');
+  const maxTokens = isReasoningModel
+    ? Math.max(1600, clampedMaxTokens)
+    : clampedMaxTokens;
 
   // 4. Forward to Groq OpenAI-compatible Chat Completions API
   let groqResponse;

@@ -1333,7 +1333,7 @@ class _HomeScreenContentState extends State<_HomeScreenContent> {
               double totalPiutang = 0;
               if (state is DebtLoaded) {
                 for (final debt in state.debts) {
-                  final remaining = debt.amount - debt.paidAmount;
+                  final remaining = debt.remainingAmount;
                   if (remaining > 0) {
                     if (debt.type == 'hutang') {
                       totalHutang += remaining;

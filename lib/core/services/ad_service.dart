@@ -58,13 +58,17 @@ class AdService {
     throw UnsupportedError('Unsupported platform');
   }
 
-  static String get interstitialAdUnitId {
+  static String? get interstitialAdUnitId {
     if (defaultTargetPlatform == TargetPlatform.android) {
-      return 'ca-app-pub-3940256099942544/1033173712';
+      final prodId = dotenv.env['ADMOB_INTERSTITIAL_ANDROID']?.trim();
+      if (prodId != null && prodId.isNotEmpty) return prodId;
+      return kDebugMode ? 'ca-app-pub-3940256099942544/1033173712' : null;
     } else if (defaultTargetPlatform == TargetPlatform.iOS) {
-      return 'ca-app-pub-3940256099942544/4411468910';
+      final prodId = dotenv.env['ADMOB_INTERSTITIAL_IOS']?.trim();
+      if (prodId != null && prodId.isNotEmpty) return prodId;
+      return kDebugMode ? 'ca-app-pub-3940256099942544/4411468910' : null;
     }
-    throw UnsupportedError('Unsupported platform');
+    return null;
   }
 
   Future<void> init() async {
@@ -104,9 +108,14 @@ class AdService {
       return;
     }
 
+    final adUnitId = interstitialAdUnitId;
+    if (adUnitId == null || adUnitId.isEmpty) {
+      return;
+    }
+
     _isInterstitialAdLoading = true;
     InterstitialAd.load(
-      adUnitId: interstitialAdUnitId,
+      adUnitId: adUnitId,
       request: const AdRequest(),
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (ad) {

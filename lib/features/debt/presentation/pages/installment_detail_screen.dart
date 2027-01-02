@@ -192,20 +192,22 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
           }
         }
 
-        final double percent = debt.totalMonths > 0
-            ? (debt.paidMonths / debt.totalMonths).clamp(0.0, 1.0)
-            : (debt.amount > 0
-                  ? (debt.paidAmount / debt.amount).clamp(0.0, 1.0)
-                  : 0.0);
+        final double percent = debt.progressRatio;
         final int progressPercent = (percent * 100).round();
-        final double totalRemaining = (debt.amount - debt.paidAmount).clamp(
-          0.0,
-          double.infinity,
-        );
+        final double effectiveTotal = debt.effectiveTotalAmount;
+        final double effectivePaid = debt.effectivePaidAmount;
+        final double totalRemaining = debt.remainingAmount;
+        final bool isPaidOff = debt.effectiveIsPaid;
+        final Set<int> paidMonthSet = debt.normalizedPaidInstallmentMonths
+            .toSet();
+        final bool hasDistinctPrincipal =
+            debt.hasInstallmentSchedule &&
+            debt.amount > 0 &&
+            (debt.amount - effectiveTotal).abs() >= 1;
 
         int firstUnpaidIndex = -1;
         for (int i = 0; i < debt.totalMonths; i++) {
-          if (!debt.paidInstallmentMonths.contains(i)) {
+          if (!paidMonthSet.contains(i)) {
             firstUnpaidIndex = i;
             break;
           }
@@ -303,7 +305,7 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
                   FintechCard(
                     padding: const EdgeInsets.all(AppDimens.s20),
                     gradient: AppColors.cardTonalGradient,
-                    borderColor: debt.isPaid
+                    borderColor: isPaidOff
                         ? AppColors.emeraldBorder
                         : AppColors.hairlineStrong,
                     child: Column(
@@ -312,18 +314,21 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              'PROGRESS PELUNASAN',
-                              style: AppStyles.caption.copyWith(
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: 0.9,
+                            Expanded(
+                              child: Text(
+                                'PROGRESS PELUNASAN',
+                                style: AppStyles.caption.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.9,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
+                            const SizedBox(width: AppDimens.sm),
                             FintechStatusBadge(
-                              label: debt.isPaid
-                                  ? 'Lunas'
-                                  : '$progressPercent%',
-                              color: debt.isPaid
+                              label: isPaidOff ? 'Lunas' : '$progressPercent%',
+                              color: isPaidOff
                                   ? AppColors.positive
                                   : AppColors.primary,
                             ),
@@ -337,7 +342,7 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
                         const SizedBox(height: AppDimens.s12),
                         FintechProgressBar(
                           progress: percent,
-                          color: debt.isPaid
+                          color: isPaidOff
                               ? AppColors.positive
                               : AppColors.primary,
                           height: 8,
@@ -345,31 +350,42 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
                         const SizedBox(height: AppDimens.md),
                         Divider(height: 1, color: AppColors.hairline),
                         const SizedBox(height: AppDimens.s12),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            spacing: AppDimens.md,
+                            runSpacing: 6,
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
                                 'Cicilan: ${AppHelpers.formatCurrencyIdr(debt.monthlyPayment)} / bln',
                                 style: AppStyles.metaMono.copyWith(
                                   color: AppColors.textSecondary,
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
                               ),
-                            ),
-                            const SizedBox(width: AppDimens.sm),
-                            Text(
-                              'Tempo ${DateFormat('dd MMM yyyy', 'id_ID').format(debt.dueDate)}',
-                              style: AppStyles.caption.copyWith(
-                                color: debt.isPaid
-                                    ? AppColors.positive
-                                    : AppColors.negative,
-                                fontWeight: FontWeight.w600,
+                              Text(
+                                'Tempo ${DateFormat('dd MMM yyyy', 'id_ID').format(debt.dueDate)}',
+                                style: AppStyles.caption.copyWith(
+                                  color: isPaidOff
+                                      ? AppColors.positive
+                                      : AppColors.negative,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
+                        if (hasDistinctPrincipal) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            'Pokok tercatat: ${AppHelpers.formatCurrencyIdr(debt.amount)} · Total ${debt.totalMonths}× cicilan: ${AppHelpers.formatCurrencyIdr(effectiveTotal)}',
+                            style: AppStyles.caption.copyWith(
+                              color: AppColors.textMuted,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -378,13 +394,13 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
                     items: [
                       FintechSummaryItem(
                         label: 'Tagihan',
-                        value: AppHelpers.formatCurrencyIdr(debt.amount),
+                        value: AppHelpers.formatCurrencyIdr(effectiveTotal),
                         icon: Icons.receipt_long_rounded,
                         accentColor: AppColors.info,
                       ),
                       FintechSummaryItem(
                         label: 'Terbayar',
-                        value: AppHelpers.formatCurrencyIdr(debt.paidAmount),
+                        value: AppHelpers.formatCurrencyIdr(effectivePaid),
                         icon: Icons.check_circle_outline_rounded,
                         accentColor: AppColors.positive,
                         valueColor: AppColors.positive,
@@ -436,9 +452,7 @@ class _InstallmentDetailScreenState extends State<InstallmentDetailScreen> {
                           (startMonth - 1 + index) ~/ 12;
                       final yearLabel = targetYear.toString();
 
-                      final isPaidMonth = debt.paidInstallmentMonths.contains(
-                        index,
-                      );
+                      final isPaidMonth = paidMonthSet.contains(index);
                       final isCurrentDue =
                           !isPaidMonth && index == firstUnpaidIndex;
 

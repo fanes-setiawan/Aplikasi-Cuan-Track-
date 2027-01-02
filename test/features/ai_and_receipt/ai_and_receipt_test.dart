@@ -1,14 +1,21 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:image/image.dart' as img;
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:cuan_track/core/services/ai_tone_service.dart';
 import 'package:cuan_track/core/services/receipt_analyzer_service.dart';
+import 'package:cuan_track/core/services/remote_config_service.dart';
 import 'package:cuan_track/core/widgets/assistant_avatar.dart';
 import 'package:cuan_track/core/widgets/batik_pattern_background.dart';
 import 'package:cuan_track/features/ai_chat/data/repositories/ai_chat_repository.dart';
+import 'package:cuan_track/features/ai_chat/data/services/assistant_tts_service.dart';
 import 'package:cuan_track/features/ai_chat/presentation/bloc/ai_chat_bloc.dart';
 import 'package:cuan_track/features/ai_chat/presentation/pages/ai_chat_screen.dart';
 import 'package:cuan_track/features/auth/domain/entities/user_entity.dart';
@@ -72,6 +79,20 @@ class _FakeAuthRepository implements AuthRepository {
   @override
   Future<void> sendPasswordResetEmail(String email) =>
       throw UnimplementedError();
+}
+
+class _FakeReceiptRemoteConfig implements RemoteConfigService {
+  final bool enabled;
+  _FakeReceiptRemoteConfig({this.enabled = true});
+
+  @override
+  bool get enableReceiptScanner => enabled;
+
+  @override
+  String get chatAiModel => 'gemini-2.5-flash';
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FakeReceiptAnalyzer implements ReceiptAnalyzerService {
@@ -572,6 +593,379 @@ void main() {
         await tester.pump();
 
         expect(trxRepo.added, isEmpty);
+      },
+    );
+
+    test(
+      'ReceiptAnalyzerService.mapErrorMessage distinguishes App Check, network, quota, and AI errors without leaking tokens',
+      () {
+        final appCheckMsg = ReceiptAnalyzerService.mapErrorMessage(
+          Exception(
+            'Firebase App Check token is invalid. secret=123e4567-e89b-12d3-a456-426614174000',
+          ),
+        );
+        expect(appCheckMsg, contains('App Check'));
+        expect(appCheckMsg, isNot(contains('123e4567')));
+        expect(appCheckMsg, isNot(contains('secret=')));
+
+        final networkMsg = ReceiptAnalyzerService.mapErrorMessage(
+          Exception('SocketException: Failed host lookup'),
+        );
+        expect(networkMsg, contains('Koneksi internet'));
+
+        final quotaMsg = ReceiptAnalyzerService.mapErrorMessage(
+          Exception('HTTP 429 RESOURCE_EXHAUSTED'),
+        );
+        expect(quotaMsg, contains('Batas permintaan AI'));
+
+        final aiGenericMsg = ReceiptAnalyzerService.mapErrorMessage(
+          Exception('Bearer eyJhbGciOiJSUzI1NiJ9.internal_error'),
+        );
+        expect(aiGenericMsg, contains('Gagal menganalisis gambar struk'));
+        expect(aiGenericMsg, isNot(contains('Bearer')));
+        expect(aiGenericMsg, isNot(contains('eyJ')));
+      },
+    );
+
+    testWidgets(
+      'error action buttons stay above Android navigation bar and preserve keyboard clearance',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 740);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final failingAnalyzer = _FakeReceiptAnalyzer(
+          () async => throw Exception(
+            ReceiptAnalyzerService.mapErrorMessage(
+              Exception('Firebase App Check token is invalid.'),
+            ),
+          ),
+        );
+
+        await tester.pumpWidget(
+          ScreenUtilInit(
+            designSize: const Size(412, 917),
+            builder: (context, _) => MultiBlocProvider(
+              providers: [
+                BlocProvider(
+                  create: (_) =>
+                      AddTransactionBloc(repository: _FakeTransactionRepo()),
+                ),
+                BlocProvider(
+                  create: (_) => CategoryBloc(
+                    repository: _FakeCategoryRepo(sampleCategories),
+                  ),
+                ),
+                BlocProvider(
+                  create: (_) => PaymentMethodBloc(
+                    repository: _FakePaymentMethodRepo(sampleMethods),
+                  ),
+                ),
+              ],
+              child: MediaQuery(
+                data: const MediaQueryData(
+                  size: Size(360, 740),
+                  viewPadding: EdgeInsets.only(bottom: 48),
+                ),
+                child: MaterialApp(
+                  home: Scaffold(
+                    body: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: ReceiptAnalysisSheet(
+                        imagePath: '/tmp/receipt.jpg',
+                        analyzerOverride: failingAnalyzer,
+                        autoLoad: false,
+                        userIdOverride: 'u1',
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(find.textContaining('App Check'), findsOneWidget);
+        final retryRect = tester.getRect(find.text('Coba Lagi'));
+        final manualRect = tester.getRect(find.text('Catat Manual'));
+        // Screen bottom is 740; Android nav bar occupies 692..740 (48px).
+        expect(retryRect.bottom, lessThanOrEqualTo(692));
+        expect(manualRect.bottom, lessThanOrEqualTo(692));
+      },
+    );
+
+    test(
+      'ReceiptAnalyzerService enforces Remote Config kill switch, auth check, PDF limit, and image compression',
+      () async {
+        ReceiptAnalyzerService.resetCooldownForTest();
+
+        // 1. Remote Config kill switch blocks scanning immediately
+        final disabledService = ReceiptAnalyzerService(
+          remoteConfig: _FakeReceiptRemoteConfig(enabled: false),
+          isAuthenticatedOverride: () => true,
+        );
+        await expectLater(
+          disabledService.analyzeReceiptImage(imagePath: '/tmp/any.jpg'),
+          throwsA(
+            predicate((e) => e.toString().contains('dinonaktifkan sementara')),
+          ),
+        );
+
+        // 2. Unauthenticated user is rejected before reading file / calling AI
+        final unauthService = ReceiptAnalyzerService(
+          remoteConfig: _FakeReceiptRemoteConfig(enabled: true),
+          isAuthenticatedOverride: () => false,
+        );
+        await expectLater(
+          unauthService.analyzeReceiptImage(imagePath: '/tmp/any.jpg'),
+          throwsA(predicate((e) => e.toString().contains('masuk ke akun'))),
+        );
+
+        // 3. Oversized PDF (> 6 MB) is rejected cleanly
+        final tmpDir = await Directory.systemTemp.createTemp('receipt_guard_');
+        addTearDown(() => tmpDir.delete(recursive: true));
+        final bigPdf = File('${tmpDir.path}/huge.pdf');
+        await bigPdf.writeAsBytes(List<int>.filled(7 * 1024 * 1024, 0));
+        await expectLater(
+          ReceiptAnalyzerService.preparePayload(bigPdf, bigPdf.path),
+          throwsA(predicate((e) => e.toString().contains('maksimal 6 MB'))),
+        );
+
+        // 4. Large uncompressed image (> 1.2 MB) is auto-downscaled & JPEG-compressed
+        final largeImg = img.Image(width: 2000, height: 1500);
+        int seed = 1337;
+        for (int y = 0; y < largeImg.height; y++) {
+          for (int x = 0; x < largeImg.width; x++) {
+            seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+            largeImg.setPixelRgb(
+              x,
+              y,
+              (seed >> 16) & 0xff,
+              (seed >> 8) & 0xff,
+              seed & 0xff,
+            );
+          }
+        }
+        final largePngFile = File('${tmpDir.path}/big_receipt.png');
+        await largePngFile.writeAsBytes(img.encodePng(largeImg));
+        expect(
+          await largePngFile.length(),
+          greaterThan(ReceiptAnalyzerService.compressThresholdBytes),
+        );
+
+        final prepared = await ReceiptAnalyzerService.preparePayload(
+          largePngFile,
+          largePngFile.path,
+        );
+        expect(prepared.mimeType, 'image/jpeg');
+        expect(prepared.bytes.length, lessThan(await largePngFile.length()));
+        final decodedOut = img.decodeImage(prepared.bytes)!;
+        expect(
+          decodedOut.width,
+          lessThanOrEqualTo(ReceiptAnalyzerService.maxImageDimension),
+        );
+      },
+    );
+  });
+
+  group('Asisten Keuangan Gemini TTS Tests', () {
+    test(
+      'AssistantTtsService strips markdown/action, caches WAV by tone+text, and handles toggle/stop/errors',
+      () async {
+        final cleaned = AssistantTtsService.prepareSpeechText(
+          '**Sisa saldomu** wis `Rp 1.915.000`! [ACTION:{"type":"expense","amount":5000}]',
+        );
+        expect(cleaned, 'Sisa saldomu wis Rp 1.915.000!');
+
+        int httpCalls = 0;
+        String? sentTone;
+        String? sentAuth;
+        final playedPayloads = <Uint8List>[];
+        int stopCalls = 0;
+
+        final fakeWav = Uint8List.fromList([
+          82,
+          73,
+          70,
+          70,
+          12,
+          0,
+          0,
+          0,
+          87,
+          65,
+          86,
+          69,
+        ]);
+
+        final service = AssistantTtsService(
+          proxyUrlOverride: 'https://cuan-track-groq-proxy.vercel.app/v1/tts',
+          enabledOverride: true,
+          tokenProvider: () async => 'firebase_id_token_mock',
+          httpPost: (uri, headers, body) async {
+            httpCalls++;
+            sentAuth = headers['Authorization'];
+            final decoded = jsonDecode(body) as Map<String, dynamic>;
+            sentTone = decoded['tone'] as String?;
+            return AssistantTtsHttpResponse(
+              statusCode: 200,
+              bodyBytes: fakeWav,
+              contentType: 'audio/wav',
+            );
+          },
+          playBytesOverride: (bytes) async {
+            playedPayloads.add(bytes);
+          },
+          stopPlaybackOverride: () async {
+            stopCalls++;
+          },
+        );
+        addTearDown(service.dispose);
+
+        // 1) First play hits proxy once and enters playing state
+        await service.toggleSpeak(
+          messageId: 'm1',
+          rawText: '**Halo** Fanes!',
+          toneOverride: CuanAiTone.jawaJogja,
+        );
+        expect(httpCalls, 1);
+        expect(sentAuth, 'Bearer firebase_id_token_mock');
+        expect(sentTone, 'jawa_jogja');
+        expect(playedPayloads.length, 1);
+        expect(service.stateNotifier.value.isPlayingFor('m1'), isTrue);
+
+        // 2) Tapping the same active message stops playback immediately
+        await service.toggleSpeak(
+          messageId: 'm1',
+          rawText: '**Halo** Fanes!',
+          toneOverride: CuanAiTone.jawaJogja,
+        );
+        expect(service.stateNotifier.value.phase, AssistantTtsPhase.idle);
+        expect(stopCalls, greaterThanOrEqualTo(1));
+
+        // 3) Replaying identical text & tone uses local cache (0 extra HTTP calls)
+        await service.toggleSpeak(
+          messageId: 'm1',
+          rawText: '**Halo** Fanes!',
+          toneOverride: CuanAiTone.jawaJogja,
+        );
+        expect(httpCalls, 1);
+        expect(playedPayloads.length, 2);
+
+        // 4) Disabled kill switch throws friendly error without calling network
+        final disabledService = AssistantTtsService(
+          enabledOverride: false,
+          httpPost: (_, __, ___) async => throw StateError('must not call'),
+        );
+        addTearDown(disabledService.dispose);
+        await expectLater(
+          disabledService.toggleSpeak(messageId: 'm2', rawText: 'Tes'),
+          throwsA(
+            predicate((e) => e.toString().contains('dinonaktifkan sementara')),
+          ),
+        );
+      },
+    );
+
+    testWidgets(
+      'AIChatScreen renders Dengarkan button on assistant bubble, toggles to Berhenti, and respects kill switch',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 740);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final fakeWav = Uint8List.fromList([82, 73, 70, 70, 0, 0, 0, 0]);
+        final ttsService = AssistantTtsService(
+          proxyUrlOverride: 'https://cuan-track-groq-proxy.vercel.app/v1/tts',
+          enabledOverride: true,
+          tokenProvider: () async => 'mock_token',
+          httpPost: (_, __, ___) async => AssistantTtsHttpResponse(
+            statusCode: 200,
+            bodyBytes: fakeWav,
+            contentType: 'audio/wav',
+          ),
+          playBytesOverride: (_) async {},
+          stopPlaybackOverride: () async {},
+        );
+        addTearDown(ttsService.dispose);
+
+        final fakeAi = _FakeAIChatRepository(
+          (msg, uid) async => 'Sisa saldomu bulan ini wis Rp 1.915.000, aman!',
+        );
+        final fakeAuth = _FakeAuthRepository(
+          const UserEntity(uid: 'u1', email: 'test@cuan.id', name: 'Fanes'),
+        );
+
+        await tester.pumpWidget(
+          ScreenUtilInit(
+            designSize: const Size(412, 917),
+            builder: (context, _) => MultiBlocProvider(
+              providers: [
+                BlocProvider(
+                  create: (_) =>
+                      AIChatBloc(repository: fakeAi, authRepository: fakeAuth),
+                ),
+                BlocProvider(
+                  create: (_) =>
+                      AddTransactionBloc(repository: _FakeTransactionRepo()),
+                ),
+                BlocProvider(
+                  create: (_) => CategoryBloc(
+                    repository: _FakeCategoryRepo(sampleCategories),
+                  )..add(const LoadCategories('u1')),
+                ),
+                BlocProvider(
+                  create: (_) => PaymentMethodBloc(
+                    repository: _FakePaymentMethodRepo(sampleMethods),
+                  )..add(const LoadPaymentMethods('u1')),
+                ),
+              ],
+              child: MaterialApp(
+                theme: ThemeData.light(),
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: const TextScaler.linear(1.15)),
+                  child: child!,
+                ),
+                home: AIChatScreen(
+                  autoLoad: false,
+                  showBannerAd: false,
+                  userIdOverride: 'u1',
+                  ttsServiceOverride: ttsService,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        await tester.enterText(find.byType(TextField), 'Cek saldoku');
+        await tester.tap(find.byIcon(Icons.send_rounded));
+        await tester.pumpAndSettle();
+
+        // Only assistant bubble has Dengarkan button (1 widget, not on user bubble)
+        expect(find.text('Dengarkan'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        // Tap Dengarkan -> plays and switches to Berhenti
+        await tester.tap(find.text('Dengarkan'));
+        await tester.pump();
+        expect(find.text('Berhenti'), findsOneWidget);
+
+        // Tap Berhenti -> stops and returns to Dengarkan
+        await tester.tap(find.text('Berhenti'));
+        await tester.pump();
+        expect(find.text('Dengarkan'), findsOneWidget);
+        expect(tester.takeException(), isNull);
       },
     );
   });

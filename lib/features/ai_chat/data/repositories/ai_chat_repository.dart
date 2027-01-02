@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../debt/domain/entities/debt_entity.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../../../core/services/ai_tone_service.dart';
 import '../../../../core/services/encryption_service.dart';
@@ -327,21 +328,16 @@ class AIChatRepository {
       List<String> debtDetails = [];
       for (var doc in debtSnapshot.docs) {
         final data = doc.data();
-        final name = enc.decryptString(data['personName']) ?? '';
-        final type = data['type'] ?? 'hutang';
-        final amount = enc.decryptDouble(data['amount']);
-        final paid = enc.decryptDouble(data['paidAmount']);
-        final isPaid = data['isPaid'] ?? false;
-
-        DateTime due = now;
-        if (data['dueDate'] is Timestamp) {
-          due = (data['dueDate'] as Timestamp).toDate();
-        }
+        final debt = DebtEntity.fromMap(data, doc.id);
+        final due = debt.dueDate;
         final dueStr =
             "${due.day.toString().padLeft(2, '0')}/${due.month.toString().padLeft(2, '0')}/${due.year}";
+        final installmentNote = debt.hasInstallmentSchedule
+            ? " (${debt.paidMonths}/${debt.totalMonths} bln, cicilan Rp ${debt.monthlyPayment.toStringAsFixed(0)}/bln)"
+            : "";
 
         debtDetails.add(
-          "- [$type] $name: Sudah dibayar Rp ${paid.toStringAsFixed(0)} dari Total Rp ${amount.toStringAsFixed(0)} (Jatuh Tempo: $dueStr) ${isPaid ? '[Lunas]' : ''}",
+          "- [${debt.type}] ${debt.personName}: Sudah dibayar Rp ${debt.effectivePaidAmount.toStringAsFixed(0)} dari Total Rp ${debt.effectiveTotalAmount.toStringAsFixed(0)}, Sisa Rp ${debt.remainingAmount.toStringAsFixed(0)}$installmentNote (Jatuh Tempo: $dueStr) ${debt.effectiveIsPaid ? '[Lunas]' : ''}",
         );
       }
       String debtStr = debtDetails.isEmpty

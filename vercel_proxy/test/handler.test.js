@@ -5,6 +5,10 @@ import {
   processChatRequest,
   resetInternalCachesForTest,
 } from '../lib/groq_proxy.js';
+import {
+  processTtsRequest,
+  resetTtsCachesForTest,
+} from '../lib/tts_proxy.js';
 
 function base64UrlEncode(input) {
   const buf = Buffer.isBuffer(input) ? input : Buffer.from(input, 'utf8');
@@ -88,7 +92,10 @@ function validToken(overrides = {}) {
   });
 }
 
-test.beforeEach(() => resetInternalCachesForTest());
+test.beforeEach(() => {
+  resetInternalCachesForTest();
+  resetTtsCachesForTest();
+});
 
 test('rejects missing or forged Firebase token with 401', async () => {
   const res = await processChatRequest({
@@ -167,4 +174,165 @@ test('enforces per-UID rate limit and returns 503 if GROQ_API_KEY missing', asyn
     fetchImpl,
   });
   assert.equal(misconfigured.status, 503);
+});
+
+test('ensures reasoning model max_tokens floor (>= 1600, capped at 2048)', async () => {
+  let forwardedPayload = null;
+  const fetchImpl = async (url, init) => {
+    const urlStr = String(url);
+    if (urlStr.includes('googleapis.com/service_accounts/v1/jwk')) {
+      return new Response(JSON.stringify({ keys: [publicJwk] }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'public, max-age=3600',
+        },
+      });
+    }
+    if (urlStr === 'https://api.groq.com/openai/v1/chat/completions') {
+      forwardedPayload = JSON.parse(init.body);
+      return new Response(
+        JSON.stringify({
+          model: 'openai/gpt-oss-20b',
+          choices: [{ message: { content: 'Lengkap tanpa terpotong.' } }],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    throw new Error(`Unexpected URL: ${urlStr}`);
+  };
+
+  const res = await processChatRequest({
+    method: 'POST',
+    authHeader: `Bearer ${validToken({ sub: 'uid_tokens_floor' })}`,
+    body: {
+      model: 'openai/gpt-oss-20b',
+      max_tokens: 800,
+      messages: [{ role: 'user', content: 'Analisis pengeluaran bulan ini' }],
+    },
+    env: baseEnv,
+    fetchImpl,
+  });
+
+  assert.equal(res.status, 200);
+  assert.equal(forwardedPayload.max_tokens, 1600);
+});
+
+test('TTS rejects missing Firebase token with 401 and missing GEMINI_API_KEY with 503', async () => {
+  const ttsEnv = {
+    ...baseEnv,
+    GEMINI_API_KEY: 'gemini_test_secret_key',
+    TTS_RATE_LIMIT_PER_MINUTE: '2',
+  };
+
+  const unauth = await processTtsRequest({
+    method: 'POST',
+    authHeader: '',
+    body: { text: 'Halo', tone: 'jawa_jogja' },
+    env: ttsEnv,
+    fetchImpl: makeFetchMock(),
+  });
+  assert.equal(unauth.status, 401);
+
+  const missingKey = await processTtsRequest({
+    method: 'POST',
+    authHeader: `Bearer ${validToken({ sub: 'uid_tts_missing' })}`,
+    body: { text: 'Halo', tone: 'jawa_jogja' },
+    env: { ...ttsEnv, GEMINI_API_KEY: '' },
+    fetchImpl: makeFetchMock(),
+  });
+  assert.equal(missingKey.status, 503);
+});
+
+test('TTS wraps Gemini PCM L16 audio into valid RIFF WAV and applies tone voice + rate limit', async () => {
+  let capturedHeaders = null;
+  let capturedBody = null;
+  const fakePcm = Buffer.from([0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]);
+
+  const fetchImpl = async (url, init) => {
+    const urlStr = String(url);
+    if (urlStr.includes('googleapis.com/service_accounts/v1/jwk')) {
+      return new Response(JSON.stringify({ keys: [publicJwk] }), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'Cache-Control': 'public, max-age=3600',
+        },
+      });
+    }
+    if (urlStr.includes('generativelanguage.googleapis.com')) {
+      assert.equal(urlStr.includes('key='), false);
+      capturedHeaders = init.headers;
+      capturedBody = JSON.parse(init.body);
+      return new Response(
+        JSON.stringify({
+          candidates: [
+            {
+              content: {
+                parts: [
+                  {
+                    inlineData: {
+                      mimeType: 'audio/L16;codec=pcm;rate=24000',
+                      data: fakePcm.toString('base64'),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    throw new Error(`Unexpected URL: ${urlStr}`);
+  };
+
+  const ttsEnv = {
+    ...baseEnv,
+    GEMINI_API_KEY: 'gemini_test_secret_key',
+    TTS_RATE_LIMIT_PER_MINUTE: '1',
+  };
+  const token = validToken({ sub: 'uid_tts_valid' });
+  const nowMs = Date.now();
+
+  const res = await processTtsRequest({
+    method: 'POST',
+    authHeader: `Bearer ${token}`,
+    body: {
+      text: '**Sisa saldomu** wis Rp 1.915.000! [ACTION:{"type":"expense","amount":1000}]',
+      tone: 'jawa_jogja',
+    },
+    env: ttsEnv,
+    fetchImpl,
+    nowMs,
+  });
+
+  assert.equal(res.status, 200);
+  assert.equal(res.isBinary, true);
+  assert.equal(res.headers['Content-Type'], 'audio/wav');
+  assert.equal(res.headers['X-TTS-Voice'], 'Puck');
+  assert.equal(capturedHeaders['x-goog-api-key'], 'gemini_test_secret_key');
+  assert.equal(
+    capturedBody.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig
+      .voiceName,
+    'Puck',
+  );
+  // Action tag and markdown asterisks must be stripped before synthesis.
+  assert.equal(capturedBody.contents[0].parts[0].text.includes('[ACTION:'), false);
+  assert.equal(capturedBody.contents[0].parts[0].text.includes('**'), false);
+  // Verify valid 44-byte RIFF/WAVE header + 8-byte PCM payload = 52 bytes.
+  assert.equal(res.body.subarray(0, 4).toString('ascii'), 'RIFF');
+  assert.equal(res.body.subarray(8, 12).toString('ascii'), 'WAVE');
+  assert.equal(res.body.length, 44 + fakePcm.length);
+
+  // Second request within 1 minute hits per-UID rate limit (429).
+  const limited = await processTtsRequest({
+    method: 'POST',
+    authHeader: `Bearer ${token}`,
+    body: { text: 'Cek lagi', tone: 'formal' },
+    env: ttsEnv,
+    fetchImpl,
+    nowMs: nowMs + 500,
+  });
+  assert.equal(limited.status, 429);
 });

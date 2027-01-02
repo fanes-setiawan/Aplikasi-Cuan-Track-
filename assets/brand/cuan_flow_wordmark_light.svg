@@ -1,20 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 100" fill="none">
   <defs>
     <linearGradient id="upperGrad" x1="15%" y1="50%" x2="88%" y2="12%">
-      <stop offset="0%" stop-color="#047857" />
-      <stop offset="100%" stop-color="#059669" />
+      <stop offset="0%" stop-color="#BE185D" />
+      <stop offset="100%" stop-color="#E11D62" />
     </linearGradient>
     <linearGradient id="lowerGrad" x1="88%" y1="88%" x2="15%" y2="50%">
-      <stop offset="0%" stop-color="#059669" />
-      <stop offset="100%" stop-color="#047857" />
+      <stop offset="0%" stop-color="#E11D62" />
+      <stop offset="100%" stop-color="#BE185D" />
     </linearGradient>
     <linearGradient id="innerGrad" x1="25%" y1="75%" x2="82%" y2="20%">
-      <stop offset="0%" stop-color="#6EE7B7" />
-      <stop offset="100%" stop-color="#10B981" />
+      <stop offset="0%" stop-color="#F9A8D4" />
+      <stop offset="100%" stop-color="#F472B6" />
     </linearGradient>
     <linearGradient id="hubGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#059669" />
-      <stop offset="100%" stop-color="#047857" />
+      <stop offset="0%" stop-color="#E11D62" />
+      <stop offset="100%" stop-color="#BE185D" />
     </linearGradient>
   </defs>
   <g transform="translate(8, 10) scale(0.8)">
@@ -24,6 +24,6 @@
     <circle cx="54.4" cy="50.0" r="6.6" fill="url(#hubGrad)" />
   </g>
   <text x="106" y="61" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" font-size="32" font-weight="700" letter-spacing="2.4">
-    <tspan fill="#0F172A">CUAN </tspan><tspan fill="#059669">TRACK</tspan>
+    <tspan fill="#0F172A">CUAN </tspan><tspan fill="#E11D62">TRACK</tspan>
   </text>
 </svg>

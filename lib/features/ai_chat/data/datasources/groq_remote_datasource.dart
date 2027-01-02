@@ -103,7 +103,7 @@ class GroqRemoteDatasource {
     required String model,
     required List<Map<String, String>> messages,
     double temperature = 0.5,
-    int maxTokens = 800,
+    int maxTokens = 1600,
   }) async {
     final trimmedUrl = proxyUrl.trim();
     final uri = Uri.tryParse(trimmedUrl);

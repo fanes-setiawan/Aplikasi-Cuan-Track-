@@ -2,6 +2,7 @@
   "version": 2,
   "rewrites": [
     { "source": "/health", "destination": "/api/health" },
-    { "source": "/v1/chat", "destination": "/api/chat" }
+    { "source": "/v1/chat", "destination": "/api/chat" },
+    { "source": "/v1/tts", "destination": "/api/tts" }
   ]
 }
